@@ -575,11 +575,17 @@ function pixelLine(x0, y0, x1, y1, color) {
 function drawSleigh() {
     if (!sleigh.active && frame >= sleigh.next) {
         sleigh.active = true
+        sleigh.hoHoDone = false
+        if (gameState === 'playing') playHoHoHo()
         sleigh.x = -30 - REINDEER_COUNT * 17
         sleigh.y = 26 + Math.floor(Math.random() * 40)
     }
     if (sleigh.active) {
         sleigh.x += 0.4                                            // slow, stately flight
+        if (!sleigh.hoHoDone && sleigh.x > buffer.width / 2) {      // another "ho ho ho" as he passes overhead
+            sleigh.hoHoDone = true
+            if (gameState === 'playing') playHoHoHo()
+        }
         const sx = Math.round(sleigh.x)
         const bob = k => Math.round(Math.sin(frame * 0.06 + k) * 1.5)
         const sy = sleigh.y + bob(0)
@@ -766,7 +772,10 @@ function treeImage(index, height) {
         const img = document.createElement('canvas')
         img.width = TREE_CANVAS_W
         img.height = height + 16
-        renderTo(img, () => drawTreeBody(TREE_CANVAS_W / 2, height + 8, height, index))
+        renderTo(img, () => {
+            drawTreeBody(TREE_CANVAS_W / 2, height + 8, height, index)
+            drawTreeSnow(TREE_CANVAS_W / 2, height + 8, height, index)
+        })
         treeCache[index] = img
     }
     return treeCache[index]
@@ -800,22 +809,6 @@ function drawTreeBody(cx, base, height, index) {
             }
             rect(cx - hw - 1, y, 1, 1, '#0b2417')              // dark outline, Terraria-style
             rect(cx + hw + 1, y, 1, 1, '#0b2417')
-            // Snow lying on the branches: a cap on the top of each tier and a layer along
-            // its upper slopes (white on the lit side, pale blue in the shade), a little
-            // thicker here and there so it looks heaped rather than painted on.
-            if (r < 2) {
-                rect(cx - hw, y, hw, 1, '#eef5fb')
-                rect(cx, y, hw + 1, 1, '#c9dbea')
-            } else if (r < rows - 2) {
-                const thick = 1 + (hash(index * 53 + y) < 0.55 ? 1 : 0) + (r < 4 ? 1 : 0)
-                rect(cx - hw, y, thick, 1, '#eef5fb')
-                rect(cx + hw - thick + 1, y, thick, 1, '#c9dbea')
-                if (hash(index * 71 + y) < 0.35) rect(cx - hw + thick, y, 1, 1, '#ffffff')   // sparkle on the edge
-            }
-            if (r > 3 && hash(index * 91 + y) < 0.18) {                                     // little patches inside
-                const sx = cx - hw + 2 + Math.floor(hash(index * 97 + y) * Math.max(1, hw * 2 - 4))
-                rect(sx, y, 2, 1, sx < cx ? '#eef5fb' : '#c9dbea')
-            }
             if (r === rows - 1) {
                 // Drooping branch tips, and rounded clumps of snow resting on them
                 rect(cx - hw - 1, y + 1, 2, 1, NEEDLES_LIT[2])
@@ -823,7 +816,7 @@ function drawTreeBody(cx, base, height, index) {
                 rect(cx - hw - 2, y + 1, 1, 1, '#0b2417')
                 rect(cx + hw + 2, y + 1, 1, 1, '#0b2417')
                 for (let i = -hw; i <= hw; i += 3) {
-                    if (hash(index * 31 + t * 7 + i) < 0.55) {
+                    if (hash(index * 31 + t * 7 + i) < (i < 0 ? 0.45 : 0.25)) {   // more on the lit side
                         const sy = y - 1 + Math.round((Math.abs(i) / hw) * 2)   // snow follows the droop
                         rect(cx + i, sy, 2, 1, i < 0 ? '#eef5fb' : '#c9dbea')
                         rect(cx + i, sy - 1, 1, 1, i < 0 ? '#ffffff' : '#dfeaf5')
@@ -834,6 +827,36 @@ function drawTreeBody(cx, base, height, index) {
     }
     rect(cx - 2, base, 4, 5, '#5a3a22') // trunk
     rect(cx + 1, base, 1, 5, '#3e2614')
+}
+
+// Snow resting on a tree in clumps, not stripes: a few small mounds sit on the upper
+// edges of each tier, about twice as often on the moonlit left side, each a different
+// size, plus a small cap on the very top. Called once per tree, into its cached picture.
+function drawTreeSnow(cx, base, height, index) {
+    const tiers = 4
+    const tierH = Math.floor(height / tiers)
+    const top = base - height
+    rect(cx - 1, top, 2, 1, '#ffffff')                              // a little cap on the very top
+    rect(cx - 2, top + 1, 3, 1, '#eef5fb')
+    for (let t = 0; t < tiers; t++) {
+        const rows = tierH + 4
+        const maxHW = 4 + t * 3 + Math.floor(tierH * 0.5)
+        const clumps = 2 + t
+        for (let k = 0; k < clumps; k++) {
+            const seed = index * 131 + t * 17 + k * 7
+            if (hash(seed) < 0.25) continue                          // some spots get no snow
+            const r = 2 + Math.floor(hash(seed + 1) * (rows - 5))    // how far down the tier
+            const hw = Math.max(1, Math.round(maxHW * Math.sqrt(r / (rows - 1))))
+            const left = hash(seed + 2) < 0.67                       // the lit side gets more
+            const w = 2 + Math.floor(hash(seed + 3) * 3)             // 2–4 pixels wide
+            const y = top + t * tierH + r
+            const x = left ? cx - hw - 1 + Math.floor(hash(seed + 4) * 2) : cx + hw + 2 - w - Math.floor(hash(seed + 4) * 2)
+            const body = left ? '#eef5fb' : '#c9dbea', shine = left ? '#ffffff' : '#dfeaf5'
+            rect(x, y, w, 1, body)                                   // the clump...
+            if (w > 2) rect(x + 1, y - 1, w - 2, 1, shine)           // ...rounded on top
+            if (hash(seed + 5) < 0.4) rect(x + (left ? w : -1), y + 1, 1, 1, body)   // a bit sliding down the slope
+        }
+    }
 }
 
 // The parts of a tree that blink, drawn live every frame on top of the cached picture.
@@ -1859,40 +1882,226 @@ class Player {
 
     jump() {
         if (this.canJump && !this.entering && !this.stunT) {
+            playJumpSound()
             this.velocity.y = -JUMP_STRENGTH
             this.canJump = false
         }
     }
 }
 
-// A tiny sound effect made with the Web Audio API (no sound files needed): a squeaky
-// "whoooa" that slides down in pitch, then a soft crunch of snow made from random noise.
-// Browsers only allow sound after the player has clicked something, which Start does.
-let audio = null
-function playFallSound() {
-    try {
-        audio = audio || new (window.AudioContext || window.webkitAudioContext)()
-        const t = audio.currentTime
-        const voice = audio.createOscillator(), voiceGain = audio.createGain()
-        voice.type = 'square'
-        voice.frequency.setValueAtTime(900, t)
-        voice.frequency.exponentialRampToValueAtTime(260, t + 0.35)
-        voiceGain.gain.setValueAtTime(0.06, t)
-        voiceGain.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
-        voice.connect(voiceGain).connect(audio.destination)
-        voice.start(t)
-        voice.stop(t + 0.4)
+// =====================================================================
+//  SOUND
+//  Every sound is made in code with the Web Audio API, so there are no sound files
+//  to host or load. The building blocks:
+//    - oscillators: pure tones (sine, square, triangle, sawtooth) for bleeps, bells, trumpets, voices
+//    - noise: random samples, shaped by filters, for snow crunches, breath and wind
+//    - gain nodes: volume knobs, used for fades and for the master volume
+//  Browsers only allow sound after the player clicks or presses a key, so the audio is
+//  switched on by Start (initAudio). Press M to mute or unmute.
+// =====================================================================
+let audio = null, master = null, noiseBuffer = null
+let windGain = null, musicGain = null
+let muted = false
 
-        const noise = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.25), audio.sampleRate)
-        const data = noise.getChannelData(0)
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length)
-        const crunch = audio.createBufferSource(), crunchGain = audio.createGain()
-        crunch.buffer = noise
-        crunchGain.gain.value = 0.12
-        crunch.connect(crunchGain).connect(audio.destination)
-        crunch.start(t + 0.3)
+function initAudio() {
+    if (audio) {
+        if (audio.state === 'suspended') audio.resume()
+        return
+    }
+    try {
+        audio = new (window.AudioContext || window.webkitAudioContext)()
     } catch (e) {
-        // No sound available (e.g. an old browser): the game works fine without it
+        audio = null          // no sound available: the game works fine without it
+        return
+    }
+    master = audio.createGain()
+    master.gain.value = muted ? 0 : 0.8
+    master.connect(audio.destination)
+
+    // Two seconds of random noise, reused by every noisy sound
+    noiseBuffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate)
+    const data = noiseBuffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+
+    startWind()
+    musicGain = audio.createGain()
+    musicGain.gain.value = 0
+    musicGain.connect(master)
+}
+
+function toggleMute() {
+    muted = !muted
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, audio.currentTime, 0.05)
+}
+
+// One note: a tone that starts at `when` (seconds from now), optionally slides to
+// `freqEnd`, and fades out over `dur`. `dest` is where it's plugged in (master by default).
+function tone(freq, when, dur, { type = 'sine', volume = 0.1, freqEnd = null, attack = 0.005, dest = master } = {}) {
+    if (!audio) return
+    const t = audio.currentTime + when
+    const osc = audio.createOscillator(), gain = audio.createGain()
+    osc.type = type
+    osc.frequency.setValueAtTime(freq, t)
+    if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, t + dur)
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(volume, t + attack)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    osc.connect(gain).connect(dest)
+    osc.start(t)
+    osc.stop(t + dur + 0.05)
+}
+
+// A short burst of filtered noise: low filter = dull crunch, band filter = breath or hiss.
+function noise(when, dur, { volume = 0.1, filter = 'lowpass', freq = 1000, freqEnd = null, q = 1 } = {}) {
+    if (!audio) return
+    const t = audio.currentTime + when
+    const src = audio.createBufferSource(), f = audio.createBiquadFilter(), gain = audio.createGain()
+    src.buffer = noiseBuffer
+    f.type = filter
+    f.frequency.setValueAtTime(freq, t)
+    if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur)
+    f.Q.value = q
+    gain.gain.setValueAtTime(volume, t)
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    src.connect(f).connect(gain).connect(master)
+    src.start(t, Math.random() * 1.5)      // start somewhere random in the noise so no two sound the same
+    src.stop(t + dur + 0.05)
+}
+
+// ---- The individual sound effects ----
+
+function playStartSound() {                              // a cheerful two-note bleep
+    tone(660, 0, 0.09, { type: 'square', volume: 0.05 })
+    tone(990, 0.09, 0.16, { type: 'square', volume: 0.05 })
+}
+
+function playFinishSound() {                             // a little trumpet fanfare
+    const notes = [[523, 0, 0.14], [659, 0.15, 0.14], [784, 0.3, 0.14], [1047, 0.45, 0.7]]
+    notes.forEach(([f, when, dur]) => {
+        tone(f, when, dur, { type: 'sawtooth', volume: 0.05, attack: 0.02 })
+        tone(f * 1.5, when, dur, { type: 'square', volume: 0.015, attack: 0.02 })   // a harmony above it
+    })
+}
+
+function playPresentSound() {                            // a sparkly three-note chime
+    ;[1319, 1568, 2093].forEach((f, i) => {
+        tone(f, i * 0.06, 0.35, { type: 'triangle', volume: 0.05 })
+        tone(f * 2, i * 0.06, 0.2, { type: 'sine', volume: 0.015 })
+    })
+}
+
+let stepCount = 0
+function playStepSound() {                               // boots pressing into snow: a dull crunch
+    stepCount++
+    noise(0, 0.09, { volume: 0.06, filter: 'lowpass', freq: stepCount % 2 ? 900 : 1200 })
+    noise(0.015, 0.05, { volume: 0.025, filter: 'bandpass', freq: 3000, q: 2 })
+}
+
+let jumpCount = 0
+function playJumpSound() {                               // a little "hup!" breath, and now and then a giggle
+    jumpCount++
+    noise(0, 0.14, { volume: 0.04, filter: 'bandpass', freq: 900, freqEnd: 2200, q: 1.5 })
+    tone(520, 0, 0.1, { type: 'triangle', volume: 0.02, freqEnd: 700 })
+    if (jumpCount % 4 === 0) {                           // "hee-hee"
+        tone(880, 0.08, 0.07, { type: 'square', volume: 0.018, freqEnd: 1040 })
+        tone(990, 0.17, 0.08, { type: 'square', volume: 0.018, freqEnd: 1180 })
+    }
+}
+
+function playFallSound() {                               // a squeaky "whoooa", then a crunch of snow
+    tone(900, 0, 0.4, { type: 'square', volume: 0.05, freqEnd: 260 })
+    noise(0.3, 0.25, { volume: 0.12, filter: 'lowpass', freq: 1200 })
+}
+
+function playHoHoHo() {                                  // a faint, deep "ho ho ho" from the sky
+    if (!audio) return
+    ;[0, 0.32, 0.64].forEach(when => {
+        const t = audio.currentTime + when
+        const osc = audio.createOscillator(), f = audio.createBiquadFilter(), gain = audio.createGain()
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(125, t)
+        osc.frequency.exponentialRampToValueAtTime(100, t + 0.22)
+        f.type = 'bandpass'                              // a band around 500 Hz sounds like an "o" vowel
+        f.frequency.value = 500
+        f.Q.value = 4
+        gain.gain.setValueAtTime(0.0001, t)
+        gain.gain.exponentialRampToValueAtTime(0.06, t + 0.03)
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25)
+        osc.connect(f).connect(gain).connect(master)
+        osc.start(t)
+        osc.stop(t + 0.3)
+    })
+}
+
+// ---- Wind: always on, very quiet, stronger the higher the elf is ----
+function startWind() {
+    const src = audio.createBufferSource(), f = audio.createBiquadFilter()
+    src.buffer = noiseBuffer
+    src.loop = true
+    f.type = 'bandpass'
+    f.frequency.value = 450
+    f.Q.value = 0.8
+    const gust = audio.createOscillator(), gustDepth = audio.createGain()   // slowly sweeps the filter: gusts
+    gust.frequency.value = 0.13
+    gustDepth.gain.value = 220
+    gust.connect(gustDepth).connect(f.frequency)
+    windGain = audio.createGain()
+    windGain.gain.value = 0
+    src.connect(f).connect(windGain).connect(master)
+    src.start()
+    gust.start()
+}
+
+// ---- Jingle Bells near the cabin (the 1857 tune is public domain) ----
+// Each note is [frequency, length in beats]; 0 = a rest.
+const N = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 }
+const JINGLE_BELLS = [
+    [N.E, 1], [N.E, 1], [N.E, 2], [N.E, 1], [N.E, 1], [N.E, 2],
+    [N.E, 1], [N.G, 1], [N.C, 1.5], [N.D, 0.5], [N.E, 4],
+    [N.F, 1], [N.F, 1], [N.F, 1.5], [N.F, 0.5], [N.F, 1], [N.E, 1], [N.E, 1], [N.E, 0.5], [N.E, 0.5],
+    [N.E, 1], [N.D, 1], [N.D, 1], [N.E, 1], [N.D, 2], [N.G, 2],
+    [N.E, 1], [N.E, 1], [N.E, 2], [N.E, 1], [N.E, 1], [N.E, 2],
+    [N.E, 1], [N.G, 1], [N.C, 1.5], [N.D, 0.5], [N.E, 4],
+    [N.F, 1], [N.F, 1], [N.F, 1.5], [N.F, 0.5], [N.F, 1], [N.E, 1], [N.E, 1], [N.E, 0.5], [N.E, 0.5],
+    [N.G, 1], [N.G, 1], [N.F, 1], [N.D, 1], [N.C, 4], [0, 4],
+]
+const BEAT = 0.36                                        // seconds per beat
+const music = { index: 0, nextTime: 0 }
+const MUSIC_RANGE = 1800                                 // world units: how far away you start to hear it
+
+// A soft bell: a sine for the note plus a quieter, higher sine that fades quickly (the "ding").
+function bell(freq, at, dur) {
+    const when = at - audio.currentTime
+    tone(freq, when, dur, { type: 'sine', volume: 0.5, dest: musicGain })
+    tone(freq * 2.01, when, dur * 0.4, { type: 'sine', volume: 0.15, dest: musicGain })
+}
+
+// Called every frame. Notes are scheduled a little ahead of time (a "lookahead"), because
+// the browser plays audio on its own precise clock, while frames can be late.
+function updateSound() {
+    if (!audio || !windGain) return
+    const now = audio.currentTime
+    const playing = gameState === 'playing'
+
+    // Wind: 0 → 1 as the elf climbs from the ground to ~200 units up
+    const height = Math.max(0, Math.min(1, (GROUND_TOP - (player.position.y + player.height)) / 200))
+    windGain.gain.setTargetAtTime(playing ? 0.04 + height * 0.12 : 0, now, 0.6)
+
+    // Music: silent far away, fading in as the elf gets closer to the cabin
+    const distance = CABIN.x - (player.position.x + scrollOffset)
+    const closeness = Math.max(0, Math.min(1, 1 - distance / MUSIC_RANGE))
+    const volume = playing ? Math.pow(closeness, 1.6) * 0.12 : 0
+    musicGain.gain.setTargetAtTime(volume, now, 0.8)
+    if (volume < 0.001) {
+        music.nextTime = 0
+        return
+    }
+    if (music.nextTime < now) music.nextTime = now + 0.05
+    while (music.nextTime < now + 0.5) {
+        const [freq, beats] = JINGLE_BELLS[music.index]
+        if (freq) bell(freq, music.nextTime, beats * BEAT * 0.95)
+        music.nextTime += beats * BEAT
+        music.index = (music.index + 1) % JINGLE_BELLS.length
     }
 }
 
@@ -1927,6 +2136,9 @@ function resetPresents() {
 resetPresents()
 
 function startGame() {
+    initAudio()
+    playStartSound()
+    music.index = 0
     player = new Player()
     blocks = buildLevel()
     resetPresents()
@@ -1945,6 +2157,7 @@ function startGame() {
 
 function finishGame() {
     gameState = 'finished'
+    playFinishSound()
     const seconds = ((performance.now() - startTime) / 1000).toFixed(1)
     finishTime.textContent = `Time: ${seconds}s`
     finishPresents.textContent = collected === PRESENTS.length
@@ -2100,6 +2313,8 @@ function animate() {
     drawEffects()
     drawSnow() // last, so snow falls in front of everything
 
+    updateSound()
+
     if (gameState === 'menu') {
         drawHangingLights(menuLights)
         drawLitTitle(menuTitle, ['ELF RUN'])
@@ -2213,11 +2428,15 @@ function updatePlayer() {
             && player.position.y < p.top + PRESENT_SIZE && player.position.y + player.height > p.top) {
             p.collected = true
             collected++
+            playPresentSound()
             burst(P(p.x) + 6, P(p.top) + 6)
         }
     })
 
     if (keys.left.pressed && keys.right.pressed && !player.entering) player.jump()
+
+    // Footsteps: a crunch in the snow every 15 frames while walking on something
+    if (player.walking && player.canJump && frame % 15 === 0) playStepSound()
 
     // Fell into a pit: start again
     if (player.position.y > WORLD_HEIGHT + 100) {
@@ -2243,6 +2462,11 @@ animate()
 //  KEYBOARD CONTROLS
 // =====================================================================
 addEventListener('keydown', ({ keyCode }) => {
+    if (keyCode === 77) {          // M: mute / unmute
+        toggleMute()
+        return
+    }
+
     // Enter or Space starts the game from the menu or the finish screen.
     if (gameState !== 'playing') {
         if (keyCode === 13 || keyCode === 32) startGame()
