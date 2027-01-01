@@ -2772,6 +2772,10 @@ document.getElementById('start-button').addEventListener('click', startGame)
 // Browsers don't allow a page to make sound until the player touches or presses something.
 // So the menu music starts on the very first tap, click or key press anywhere.
 ;['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(type => addEventListener(type, () => initAudio()))
+// Also try right away when the page loads. Desktop Chrome and Edge allow this once you've
+// played the game before on this site; Safari and iPhones never do, and then the music
+// starts on the first touch instead (the listeners above).
+initAudio()
 // Coming back to the tab: the browser may have paused the sound, so try to wake it up again.
 document.addEventListener('visibilitychange', () => { if (!document.hidden && audio) audio.resume().catch(() => {}) })
 document.getElementById('again-button').addEventListener('click', playAgain)
@@ -3298,4 +3302,13 @@ upButton.addEventListener('pointerdown', (event) => {
 
 upButton.addEventListener('pointerup', (event) => {
     event.preventDefault()
+})
+
+// iPhones: holding a finger on a button normally shows the text magnifier, selects things
+// or pops up a menu. Cancelling the touch's default action (touchstart) stops all of that;
+// our own pointer events still fire, so the buttons keep working. passive: false is needed,
+// because by default browsers ignore preventDefault() in touch listeners (for fast scrolling).
+;[document.getElementById('buttons'), actionButton].forEach(el => {
+    el.addEventListener('touchstart', event => event.preventDefault(), { passive: false })
+    el.addEventListener('contextmenu', event => event.preventDefault())
 })
