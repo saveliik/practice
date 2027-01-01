@@ -12,7 +12,7 @@
 const canvas = document.querySelector('canvas')
 const c = canvas.getContext('2d')          // the real, full-size canvas
 const buffer = document.createElement('canvas')
-const ctx = buffer.getContext('2d')        // the small pixel canvas we draw on
+let ctx = buffer.getContext('2d')          // the canvas all the drawing helpers draw on (normally the pixel buffer)
 
 const WORLD_HEIGHT = 600
 const PIXEL = 2                            // world units per pixel (600 / 2 = 300 pixels tall)
@@ -29,6 +29,15 @@ function resize() {
 
 resize()
 addEventListener('resize', resize)
+
+// Runs some drawing code on a different canvas: all helpers (rect, drawSprite, drawPresent...)
+// use `ctx`, so we point it somewhere else for a moment. Used for cached trees and menu art.
+function renderTo(target, draw) {
+    const previous = ctx
+    ctx = target.getContext('2d')
+    draw()
+    ctx = previous
+}
 
 // Converts world units to buffer pixels.
 const P = v => Math.round(v / PIXEL)
@@ -218,7 +227,7 @@ const DECORATIONS = [
 
 // The finish: an alpine-style chalet. You finish by walking in through its door
 // until you're hidden behind the wall. Cabin measurements are in pixels, relative to its left wall.
-const CABIN = { x: 3000, wallWidth: 110, wallHeight: 52, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
+const CABIN = { x: 3000, wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
 const DOOR = {                                   // the doorway in world units
     x: CABIN.x + CABIN.doorX * PIXEL,
     width: CABIN.doorWidth * PIXEL
@@ -362,9 +371,31 @@ function drawNearHills() {
     }
 }
 
-function drawTree(cx, base, height, index, star) {
+// Trees are detailed (every needle pixel is drawn), so each tree is drawn ONCE into its own
+// small canvas and cached. Every frame we just copy that picture (drawImage), then draw the
+// blinking ornaments and star on top. This is sprite caching: slow drawing done once.
+const treeCache = []
+const TREE_CANVAS_W = 64
+
+function treeImage(index, height) {
+    if (!treeCache[index]) {
+        const img = document.createElement('canvas')
+        img.width = TREE_CANVAS_W
+        img.height = height + 16
+        renderTo(img, () => drawTreeBody(TREE_CANVAS_W / 2, height + 8, height, index))
+        treeCache[index] = img
+    }
+    return treeCache[index]
+}
+
+// Pine needle colours: lit (left) side and shaded (right) side. Index 0 is the dark gap
+// between rows of needles, 1 is the bright tips, 2 and 3 are the needles themselves.
+const NEEDLES_LIT = ['#17482d', '#3a9158', '#2f7d4b', '#266f43']
+const NEEDLES_SHADE = ['#0e3320', '#22613b', '#1a5034', '#154530']
+
+function drawTreeBody(cx, base, height, index) {
     // Four tiers of branches. Each tier's edge follows a curve (a square root), so it bulges
-    // outward like real branches instead of a straight triangle, and its tips droop down.
+    // outward like real branches, and its tips droop down.
     const tiers = 4
     const tierH = Math.floor(height / tiers)
     const top = base - height
@@ -374,16 +405,21 @@ function drawTree(cx, base, height, index, star) {
         for (let r = 0; r < rows; r++) {
             const y = top + t * tierH + r
             const hw = Math.max(1, Math.round(maxHW * Math.sqrt(r / (rows - 1))))
-            rect(cx - hw, y, hw, 1, '#1f5a3a')                 // left side
-            rect(cx, y, hw + 1, 1, '#154630')                  // shaded right side
-            rect(cx - hw, y, 1, 1, '#2e7a4a')                  // lit edge
+            for (let i = -hw; i <= hw; i++) {
+                // Diagonal strokes that slope down and outward look like rows of needles on a branch
+                // Rows of needles that droop outward: the row number shifts down as you move
+                // away from the trunk, which draws sloping bands like layered pine branches.
+                const stroke = (r + Math.floor(Math.abs(i) / 2) + t) % 4
+                let color = (i < 0 ? NEEDLES_LIT : NEEDLES_SHADE)[stroke]
+                if (hash(index * 1000 + y * 61 + i) < 0.03) color = i < 0 ? '#4aa86a' : '#2c7048' // stray bright needles
+                rect(cx + i, y, 1, 1, color)
+            }
             rect(cx - hw - 1, y, 1, 1, '#0b2417')              // dark outline, Terraria-style
             rect(cx + hw + 1, y, 1, 1, '#0b2417')
-            if (r > 2 && hash(index * 97 + y) < 0.25) rect(cx - hw + 2, y, 2, 1, '#2a6e44') // needle texture
             if (r === rows - 1) {
                 // Drooping branch tips, and rounded clumps of snow resting on them
-                rect(cx - hw - 1, y + 1, 2, 1, '#1f5a3a')
-                rect(cx + hw, y + 1, 2, 1, '#154630')
+                rect(cx - hw - 1, y + 1, 2, 1, NEEDLES_LIT[2])
+                rect(cx + hw, y + 1, 2, 1, NEEDLES_SHADE[2])
                 rect(cx - hw - 2, y + 1, 1, 1, '#0b2417')
                 rect(cx + hw + 2, y + 1, 1, 1, '#0b2417')
                 for (let i = -hw; i <= hw; i += 3) {
@@ -398,16 +434,18 @@ function drawTree(cx, base, height, index, star) {
     }
     rect(cx - 2, base, 4, 5, '#5a3a22') // trunk
     rect(cx + 1, base, 1, 5, '#3e2614')
+}
 
-    // Ornaments: round baubles with a white shine
+// The parts of a tree that blink, drawn live every frame on top of the cached picture.
+function drawTreeLights(cx, base, height, index, star) {
+    const top = base - height
     for (let i = 0; i < 7; i++) {
         const oy = top + 8 + Math.floor(hash(index * 17 + i) * (height - 12))
-        const spread = Math.max(1, Math.floor((oy - top) * 0.55))
+        const spread = Math.max(1, Math.floor((oy - top) * 0.45))
         const ox = cx - spread + Math.floor(hash(index * 29 + i) * spread * 2)
         rect(ox, oy, 2, 2, lightColor(i, 30))
         rect(ox, oy, 1, 1, '#ffffff')
     }
-
     if (star) {
         const glow = Math.floor(frame / 20) % 2 === 0
         const color = glow ? '#ffd23f' : '#fff3a0'
@@ -421,7 +459,9 @@ function drawTrees() {
     TREES.forEach((tree, i) => {
         const cx = P(tree.x - scrollOffset * 0.5)
         if (cx < -40 || cx > buffer.width + 40) return
-        drawTree(cx, GROUND_PX - 8, tree.height, i, tree.star)
+        const base = GROUND_PX - 8
+        ctx.drawImage(treeImage(i, tree.height), cx - TREE_CANVAS_W / 2, base - tree.height - 8)
+        drawTreeLights(cx, base, tree.height, i, tree.star)
     })
 }
 
@@ -550,11 +590,20 @@ class Block {
             rect(x + i, y + 2 - h, 1, 1, '#ffffff')
         }
 
-        rect(x + 1, y + 8, w - 2, 1, '#1b1b1b')                      // light wire
-        for (let i = 3; i < w - 2; i += 6) {
-            rect(x + i, y + 9, 2, 2, lightColor(i / 6))
-            rect(x + i, y + 9, 1, 1, 'rgba(255, 255, 255, 0.6)')
-            if (i + 3 < w - 1) rect(x + i + 3, y + 8, 1, 1 + Math.floor(hash(seed + i) * 3), '#d6ecff') // icicle
+        // Underneath: a wire that droops between the brackets with bulbs hanging from it,
+        // and icicles growing straight from the plank, so nothing floats below it.
+        for (let i = 0; i < w; i++) {
+            const seg = (i + 12) % 16                                  // 0 at each bracket
+            const sag = Math.round(Math.sin(Math.PI * seg / 16) * 2)
+            rect(x + i, y + 6 + sag, 1, 1, '#2a1a12')
+            if (seg % 4 === 0 && seg !== 0) {                         // a bulb every 4 pixels between brackets
+                rect(x + i, y + 7 + sag, 2, 2, lightColor(Math.floor(i / 4)))
+                rect(x + i, y + 7 + sag, 1, 1, 'rgba(255, 255, 255, 0.6)')
+            } else if (seg > 1 && seg < 15 && seg % 4 === 2 && hash(seed + i) < 0.5) {
+                const len = 1 + Math.floor(hash(seed + i * 5) * 3)   // icicle hanging from the plank
+                rect(x + i, y + 6, 1, len, '#cfe6fa')
+                rect(x + i, y + 6, 1, 1, '#ffffff')
+            }
         }
     }
 }
@@ -778,10 +827,13 @@ function drawCabinShell() {
     rect(apexX - 5, awY, 11, 1, '#5a3418')
     rect(apexX, awY - 5, 1, 11, '#5a3418')
 
-    // Log walls, one pixel row at a time so the arched doorway can be left open
+    // Log walls: 5 big logs, each 10 pixels tall with a rounded shading profile (lit on top,
+    // dark underneath). Drawn one pixel row at a time so the arched doorway can be left open.
+    const LOG = 10
+    const LOG_SHADES = ['#c08450', '#a86f3e', '#98633a', '#8f5a30', '#8a5630', '#835230', '#7a4a28', '#6a3f22', '#55321a', '#3a2210']
     for (let y = wallTop; y < base - 6; y++) {
-        const r = (y - wallTop) % 6
-        const color = r === 0 ? '#a46c3c' : r === 5 ? '#4a2c16' : r === 4 ? '#6a3f22' : '#7f4e2a'
+        const r = (y - wallTop) % LOG
+        const color = LOG_SHADES[r]
         const span = doorSpan(g, y)
         if (span) {
             rect(x, y, span[0] - x, 1, color)
@@ -789,16 +841,28 @@ function drawCabinShell() {
         } else {
             rect(x, y, W, 1, color)
         }
-        if (r === 2) {
-            for (let i = 0; i < W; i += 1) {
-                if (hash(y * 131 + i) < 0.06 && !(span && x + i >= span[0] - 3 && x + i < span[1] + 3)) rect(x + i, y, 3, 1, '#6a3f22')
+        if (r >= 3 && r <= 6) {                                         // wood grain streaks
+            for (let i = 0; i < W; i++) {
+                if (hash(y * 131 + i) < 0.025 && !(span && x + i >= span[0] - 8 && x + i < span[1] + 3)) {
+                    rect(x + i, y, 4 + Math.floor(hash(i + y) * 6), 1, '#74472a')
+                }
             }
         }
     }
-    for (let y = wallTop; y < base - 6; y += 6) {          // round log ends at the corners
-        ;[x - 2, x + W + 1].forEach(ex => {
-            disc(ex, y + 3, 3, '#b07a44', '#8a5a32')
-            rect(ex, y + 3, 1, 1, '#6a3f22')
+    for (let y = wallTop; y < base - 6; y += LOG) {
+        for (let i = 6; i < W - 6; i += 23) {                            // knots in the wood
+            const kx = x + i + Math.floor(hash(y + i) * 10)
+            const span = doorSpan(g, y + 5)
+            if (hash(y * 7 + i) < 0.5 && !(span && kx >= span[0] - 4 && kx < span[1] + 4)) {
+                rect(kx, y + 4, 3, 2, '#5a361c')
+                rect(kx + 1, y + 4, 1, 1, '#3a2210')
+            }
+        }
+        ;[x - 3, x + W + 2].forEach(ex => {                              // big round log ends with rings
+            disc(ex, y + 5, 5, '#c08a55', '#a06c3c')
+            disc(ex, y + 5, 3, '#b07a44')
+            rect(ex - 1, y + 4, 2, 2, '#8a5a32')
+            rect(ex, y + 5, 1, 1, '#5a361c')
         })
     }
 
@@ -1039,6 +1103,81 @@ document.getElementById('start-button').addEventListener('click', startGame)
 document.getElementById('again-button').addEventListener('click', startGame)
 
 // =====================================================================
+//  MENU DECORATIONS
+//  The menu screens are HTML, but their little pixel pictures reuse the game's own
+//  drawing code: renderTo() points the helpers at a small <canvas> in the menu.
+//  The hanging light garlands are SVG built by code (curves are easy in SVG).
+// =====================================================================
+const menuArt = document.getElementById('menu-art')
+const finishArt = document.getElementById('finish-art')
+
+function drawMenuArt() {
+    const step = Math.floor(frame / 16)
+    renderTo(menuArt, () => {
+        ctx.clearRect(0, 0, menuArt.width, menuArt.height)
+        drawSprite(CANDY_CANE, CANDY_COLORS, 2, 9)
+        drawPresent(12, 8, step, PRESENT_PALETTES[0])
+        drawPresent(29, 8, step + 2, PRESENT_PALETTES[1])
+        drawSprite(ELF_WALK[Math.floor(frame / 8) % ELF_WALK.length], ELF_COLORS, 48, 5)
+        drawPresent(68, 8, step + 4, PRESENT_PALETTES[2])
+        drawPresent(85, 8, step + 1, PRESENT_PALETTES[0])
+        drawSprite(CANDY_CANE, CANDY_COLORS, 103, 9, true)
+    })
+}
+
+// Finish screen: one present per present in the level, bright if you found it, faded if not.
+function drawFinishArt() {
+    const step = Math.floor(frame / 16)
+    renderTo(finishArt, () => {
+        ctx.clearRect(0, 0, finishArt.width, finishArt.height)
+        presents.forEach((p, i) => {
+            ctx.globalAlpha = p.collected ? 1 : 0.22
+            drawPresent(3 + i * 18, 2, p.collected ? step + i : 0, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
+        })
+        ctx.globalAlpha = 1
+    })
+}
+
+// Builds a garland of pine with light bulbs hanging from it, as a row of curved swags.
+function buildGarland(svg) {
+    const anchors = [0, 200, 400, 600, 800, 1000], top = 10, sag = 52
+    const colors = ['#ff3b3b', '#3bff6b', '#ffd23f', '#3bb6ff', '#ff7bd5']
+    let path = '', bulbs = '', bows = '', n = 0
+    for (let a = 0; a < anchors.length - 1; a++) {
+        const x0 = anchors[a], x1 = anchors[a + 1], cx = (x0 + x1) / 2, cy = top + sag * 2
+        path += `M${x0} ${top} Q${cx} ${cy} ${x1} ${top} `
+        for (const t of [0.14, 0.32, 0.5, 0.68, 0.86]) {
+            // Point on the curve (quadratic Bézier formula)
+            const x = (1 - t) ** 2 * x0 + 2 * t * (1 - t) * cx + t * t * x1
+            const y = (1 - t) ** 2 * top + 2 * t * (1 - t) * cy + t * t * top
+            const color = colors[n % colors.length]
+            bulbs += `<g class="bulb" style="animation-delay:${-(n * 0.37).toFixed(2)}s" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+                <circle cx="0" cy="22" r="15" fill="${color}" opacity="0.28"/>
+                <line x1="0" y1="0" x2="0" y2="7" stroke="#1b1b1b" stroke-width="2"/>
+                <rect x="-4" y="6" width="8" height="6" rx="1" fill="#8a8f98"/>
+                <rect x="-4" y="6" width="3" height="6" fill="#b3b8c2"/>
+                <ellipse cx="0" cy="21" rx="6" ry="10" fill="${color}"/>
+                <ellipse cx="-2" cy="17" rx="1.6" ry="3.2" fill="#ffffff" opacity="0.75"/>
+            </g>`
+            n++
+        }
+        if (a > 0) bows += `<g transform="translate(${x0} ${top})">
+            <path d="M0 0 L-14 -8 L-14 8 Z M0 0 L14 -8 L14 8 Z" fill="#c62828"/>
+            <path d="M-2 2 L-8 22 L-3 20 Z M2 2 L8 22 L3 20 Z" fill="#a31f1f"/>
+            <circle r="4" fill="#e53935"/>
+        </g>`
+    }
+    svg.setAttribute('viewBox', '0 0 1000 150')
+    svg.setAttribute('preserveAspectRatio', 'xMidYMin slice')
+    svg.innerHTML = `
+        <path d="${path}" fill="none" stroke="#123a20" stroke-width="18" stroke-linecap="round"/>
+        <path d="${path}" fill="none" stroke="#24602f" stroke-width="13" stroke-dasharray="2 3"/>
+        <path d="${path}" fill="none" stroke="#3f8f4c" stroke-width="7" stroke-dasharray="1 4"/>
+        ${bulbs}${bows}`
+}
+document.querySelectorAll('.garland').forEach(buildGarland)
+
+// =====================================================================
 //  GAME LOOP
 // =====================================================================
 function animate() {
@@ -1070,6 +1209,9 @@ function animate() {
 
     drawEffects()
     drawSnow() // last, so snow falls in front of everything
+
+    if (gameState === 'menu') drawMenuArt()
+    if (gameState === 'finished') drawFinishArt()
 
     // 2. Stretch the buffer onto the real canvas without smoothing → crisp pixels
     c.setTransform(1, 0, 0, 1, 0, 0)
