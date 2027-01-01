@@ -380,6 +380,7 @@ const PRESENTS = [
     { x: 7350, height: 200 },
     { x: 7700, height: 100 },
     { x: 7870, height: 180 },
+    { x: 8132, height: 70 },    // over a pit
     { x: 8604, height: 70 },    // over a pit
     { x: 8720, height: 80 },    // between the stepping stones
     { x: 9280, height: 260 },   // top of the tower
@@ -1745,6 +1746,37 @@ function drawCabinShell() {
         }
     })
 
+    // A golden cross above the round window, wrapped in a spiral of pine with a few red
+    // berries, and a glint that catches the light now and then
+    const crX = apexX, crBottom = awY - 9, crTop = crBottom - 17, armY = crTop + 5
+    rect(crX - 2, crTop - 1, 5, crBottom - crTop + 2, '#5a3c0a')          // dark outline
+    rect(crX - 6, armY - 1, 13, 5, '#5a3c0a')
+    rect(crX - 1, crTop, 3, crBottom - crTop, '#e0b22a')                  // upright
+    rect(crX - 5, armY, 11, 3, '#e0b22a')                                 // crossbar
+    rect(crX - 1, crTop, 1, crBottom - crTop, '#fff0a0')                  // lit edges
+    rect(crX - 5, armY, 11, 1, '#fff0a0')
+    rect(crX + 1, crTop, 1, crBottom - crTop, '#a87c14')                  // shaded edges
+    rect(crX - 5, armY + 2, 11, 1, '#a87c14')
+    for (let y = crTop + 1; y < crBottom; y += 3) {                       // pine winding down the upright
+        const side = ((y - crTop) / 3) % 2 ? -2 : 2
+        rect(crX + side, y, 2, 2, '#2f7a3f')
+        rect(crX - side, y + 1, 1, 1, '#1f5a2c')
+        rect(crX + side + (side > 0 ? 2 : -1), y + 1, 1, 1, '#3f9a52')    // needles poking out
+    }
+    for (let x = crX - 5; x <= crX + 5; x += 3) {                         // and along the crossbar
+        rect(x, armY - 2, 2, 2, '#2f7a3f')
+        rect(x + 1, armY + 3, 1, 1, '#1f5a2c')
+        rect(x, armY - 3, 1, 1, '#3f9a52')
+    }
+    rect(crX + 3, armY - 2, 1, 1, '#e02b2b')                              // berries
+    rect(crX - 4, armY + 3, 1, 1, '#e02b2b')
+    rect(crX - 3, crBottom - 4, 1, 1, '#e02b2b')
+    if (mod(frame, 180) < 12) {                                           // a glint
+        rect(crX - 2, crTop + 2, 1, 1, '#ffffff')
+        rect(crX - 3, crTop + 2, 3, 1, 'rgba(255, 255, 255, 0.7)')
+        rect(crX - 2, crTop + 1, 1, 3, 'rgba(255, 255, 255, 0.7)')
+    }
+
     // Wreath above the door, and a glowing lantern beside it
     const wrX = dx + g.archR, wrY = base - DH - 8
     for (let a = 0; a < 16; a++) {
@@ -2029,7 +2061,7 @@ function buildAudioGraph(context) {
     sleighGain.gain.value = 0
     sleighPan = context.createStereoPanner()
     const sleighEcho = context.createGain()
-    sleighEcho.gain.value = 0.4
+    sleighEcho.gain.value = 0.6        // extra echo, so the laugh rings out softly
     sleighGain.connect(sleighPan).connect(master)
     sleighPan.connect(sleighEcho).connect(reverb)
     musicGain = context.createGain()
@@ -2162,7 +2194,7 @@ function playFallSound() {                               // a wobbly "whoooa", t
 // (sleighGain) and a stereo panner, so it fades in and out and moves across the speakers
 // with the sleigh. If the file can't load, the game simply carries on without it.
 let hoHoBuffer = null, sleighGain = null, sleighPan = null
-const SLEIGH_VOLUME = 0.16          // quiet: he's far away in the sky
+const SLEIGH_VOLUME = 0.11          // quiet: he's far away in the sky
 const HO_HO_AT = [0.3, 0.68]        // play the laugh when the sleigh is 30% and 68% of the way across
 
 function loadSounds() {
