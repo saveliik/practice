@@ -133,24 +133,25 @@ const RUDOLPH_COLORS = { ...REINDEER_COLORS, N: '#ff3b3b' }  // the lead reindee
 const REINDEER_COUNT = 5
 
 // Santa's head, for peeking out of the cabin's chimney (16 × 16 pixels)
-const SANTA_HEAD = [
-    '.............WW.',
-    '..........RRRWWW',
-    '.......RRRRRRRk.',
-    '.....RRRRRRRRk..',
-    '....RRRRRRRRRk..',
-    '...WWWWWWWWWWW..',
-    '..WWWWWWWWWWWWW.',
-    '...SSwwSSSwwSS..',
-    '...SSKSSSSKSSS..',
-    '..SPSSSNNSSSPS..',
-    '..WWWWWWWWWWWWW.',
-    '.WWWWWWSSWWWWWWW',
-    '.WWWWWWWWWWWWWW.',
-    '..WWWWWWWWWWWW..',
-    '...WWWWWWWWWW...',
-    '.....WWWWWW.....',
-]
+const SANTA_HEAD = [                         // 18 × 17: round cheeks and a big beard
+    '..............WW',
+    '...........RRRWWW',
+    '.........RRRRRRk',
+    '.......RRRRRRRk',
+    '.....RRRRRRRRRk',
+    '...WWWWWWWWWWWWW',
+    '..WWWWWWWWWWWWWWW',
+    '..SSSSwwSSSwwSSSS',
+    '.SSSSSKSSSSKSSSSS',
+    '.SPPSSSSNNSSSSPPS',
+    '.WWWWWWWWWWWWWWWWW',
+    'WWWWWWWWSSWWWWWWWW',
+    'WWWWWWWWWWWWWWWWW',
+    '.WWWWWWWWWWWWWWWW',
+    '..WWWWWWWWWWWWWW',
+    '...WWWWWWWWWWWW',
+    '.....WWWWWWWW',
+].map(row => row.padEnd(18, '.'))
 const SANTA_HAT = SANTA_HEAD.slice(0, 5)     // the hat, drawn separately so it can pop up
 const SANTA_FACE = SANTA_HEAD.slice(5)       // everything from the fur band down
 const SANTA_COLORS = { W: '#f4f4f4', w: '#ffffff', R: '#d42a2a', k: '#8e1b1b', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c', N: '#eea3a0' }
@@ -273,22 +274,28 @@ const TILE = TILE_UNITS / PIXEL            // 8 pixels
 const GROUND_TOP = 560
 const GROUND_PX = P(GROUND_TOP)
 
-// The level, about 2.6× longer than before. Sections are noted in the comments.
-// Rules that keep every jump possible: pits at most 96 wide (wider ones get stepping
-// stones), platforms reachable from the ground at most 80 high, and each climb from one
-// platform to the next at most 64 higher.
+// The level, in 17 sections (noted in the comments). Rules that keep every jump possible:
+// pits at most 96 wide (wider ones get stepping stones), platforms reachable from the
+// ground at most 80 high, and each climb from one platform to the next at most 64 higher.
 const GROUND = [
-    { x: 0,    width: 896 },   // 1. warm-up
-    { x: 992,  width: 704 },   // 2. staircase            (after a 96 pit)
-    { x: 1904, width: 496 },   // 3. narrow platforms     (after a 208 pit with a stepping stone)
-    { x: 2496, width: 704 },   // 4. hops                 (after a 96 pit)
-    { x: 3296, width: 608 },   // 5. high ledge           (after a 96 pit)
-    { x: 4112, width: 512 },   // 6. second staircase     (after a 208 pit with a stepping stone)
-    { x: 4720, width: 416 },   // 7. long platform        (after a 96 pit)
-    { x: 5440, width: 640 },   // 8. ups and downs        (after a 304 pit with two stepping stones)
-    { x: 6176, width: 592 },   // 9. high hop             (after a 96 pit)
-    { x: 6848, width: 640 },   // 10. zig-zag             (after an 80 pit)
-    { x: 7584, width: 1040 },  // 11. home stretch and the cabin (after a 96 pit)
+    { x: 0,     width: 896 },   // 1. warm-up
+    { x: 992,   width: 704 },   // 2. staircase            (after a 96 pit)
+    { x: 1904,  width: 496 },   // 3. narrow platforms     (after a 208 pit with a stepping stone)
+    { x: 2496,  width: 704 },   // 4. hops                 (after a 96 pit)
+    { x: 3296,  width: 608 },   // 5. high ledge           (after a 96 pit)
+    { x: 4112,  width: 512 },   // 6. second staircase     (after a 208 pit with a stepping stone)
+    { x: 4720,  width: 416 },   // 7. long platform        (after a 96 pit)
+    { x: 5440,  width: 640 },   // 8. ups and downs        (after a 304 pit with two stepping stones)
+    { x: 6176,  width: 592 },   // 9. high hop             (after a 96 pit)
+    { x: 6848,  width: 640 },   // 10. zig-zag             (after an 80 pit)
+    { x: 7584,  width: 512 },   // 11. step up and over    (after a 96 pit)
+    { x: 8192,  width: 384 },   // 12. snowman clearing    (after a 96 pit)
+    { x: 8912,  width: 576 },   // 13. the tower           (after a 336 pit with two stepping stones)
+    { x: 9568,  width: 640 },   // 14. long walk           (after an 80 pit)
+    { x: 10304, width: 448 },   // 15. little steps        (after a 96 pit)
+    { x: 10960, width: 640 },   // 16. big climb           (after a 208 pit with a stepping stone)
+    { x: 11696, width: 496 },   // 17. last hops           (after a 96 pit)
+    { x: 12288, width: 1040 },  // 18. home stretch and the cabin (after a 96 pit)
 ]
 
 const PLATFORMS = [
@@ -322,8 +329,28 @@ const PLATFORMS = [
     { x: 6960, height: 80,  width: 128 },
     { x: 7168, height: 64,  width: 96 },
     { x: 7328, height: 128, width: 96 },
-    { x: 7712, height: 80,  width: 144 },
-    { x: 7936, height: 64,  width: 96 },
+    { x: 7680, height: 64,  width: 96 },   // 11.
+    { x: 7840, height: 128, width: 80 },
+    { x: 7984, height: 64,  width: 64 },
+    { x: 8656, height: 48,  width: 48 },   // stepping stones over the 336 pit
+    { x: 8768, height: 64,  width: 48 },
+    { x: 9008, height: 64,  width: 80 },   // 13. the tower
+    { x: 9136, height: 128, width: 80 },
+    { x: 9264, height: 192, width: 80 },
+    { x: 9392, height: 128, width: 64 },
+    { x: 9760, height: 80,  width: 128 },  // 14.
+    { x: 9968, height: 64,  width: 96 },
+    { x: 10400, height: 64,  width: 64 },  // 15.
+    { x: 10528, height: 128, width: 64 },
+    { x: 10656, height: 64,  width: 64 },
+    { x: 10832, height: 32,  width: 64 },  // stepping stone
+    { x: 11056, height: 80,  width: 160 }, // 16.
+    { x: 11280, height: 144, width: 96 },
+    { x: 11440, height: 80,  width: 96 },
+    { x: 11792, height: 64,  width: 96 },  // 17.
+    { x: 11952, height: 128, width: 80 },
+    { x: 12416, height: 80,  width: 144 }, // 18.
+    { x: 12640, height: 64,  width: 96 },
 ]
 
 // Presents to collect: { x, height }. A present above the ground or a platform
@@ -351,8 +378,23 @@ const PRESENTS = [
     { x: 6450, height: 220 },
     { x: 6796, height: 70 },    // over a pit
     { x: 7350, height: 200 },
-    { x: 7760, height: 150 },
-    { x: 8000, height: 40 },
+    { x: 7700, height: 100 },
+    { x: 7870, height: 180 },
+    { x: 8604, height: 70 },    // over a pit
+    { x: 8720, height: 80 },    // between the stepping stones
+    { x: 9280, height: 260 },   // top of the tower
+    { x: 9520, height: 70 },    // over a pit
+    { x: 9790, height: 150 },
+    { x: 10100, height: 40 },
+    { x: 10540, height: 200 },
+    { x: 10880, height: 90 },
+    { x: 11100, height: 140 },
+    { x: 11300, height: 220 },
+    { x: 11640, height: 70 },   // over a pit
+    { x: 11980, height: 200 },
+    { x: 12220, height: 70 },   // over a pit
+    { x: 12464, height: 150 },
+    { x: 12704, height: 40 },
 ]
 const PRESENT_SIZE = 24 // the box part, in world units (12 pixels)
 const PRESENT_HOVER = 4 // pixels of air under a present, so its bob never dips into the surface
@@ -377,18 +419,21 @@ const DECORATIONS = [
     { type: 'cane', x: 5500 },
     { type: 'cane', x: 6700 },
     { type: 'cane', x: 7450 },
-    { type: 'sign', x: 8212 },   // the FINISH signpost in front of the cabin
+    { type: 'cane', x: 8450 },
+    { type: 'cane', x: 10350 },
+    { type: 'cane', x: 12100 },
+    { type: 'sign', x: 12916 },  // the FINISH signpost in front of the cabin
 ]
 
 // Snowmen (x = the middle of the snowman). The first one stands right under the spot
 // where the elf drops in, so he lands on it and smashes it. Land on any of them from above to smash it.
-const SNOWMEN = [115, 1040, 2300, 2560, 3340, 4160, 5000, 6030, 7120, 8100].map(x => ({ x }))
+const SNOWMEN = [115, 1040, 2300, 2560, 3340, 4160, 5000, 6030, 7120, 8300, 9700, 11000, 12804].map(x => ({ x }))
 const SNOWMAN_HEIGHT = 80      // world units from the ground to the top of the head
 const SNOWMAN_HALF_WIDTH = 18
 
 // The finish: an alpine-style chalet. You finish by walking in through its door
 // until you're hidden behind the wall. Cabin measurements are in pixels, relative to its left wall.
-const CABIN = { x: 8256, wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
+const CABIN = { x: 12960, wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
 const DOOR = {                                   // the doorway in world units
     x: CABIN.x + CABIN.doorX * PIXEL,
     width: CABIN.doorWidth * PIXEL
@@ -414,7 +459,7 @@ const STARS = Array.from({ length: 90 }, (_, i) => ({
 }))
 
 // Decorated trees (half-speed parallax), on the layer closest behind the level.
-const TREES = Array.from({ length: 64 }, (_, i) => ({
+const TREES = Array.from({ length: 80 }, (_, i) => ({
     x: i * 160 + Math.floor(hash(i + 50) * 60),   // world units
     height: 52 + Math.floor(hash(i + 90) * 30),   // pixels
     star: hash(i + 130) < 0.35
@@ -696,7 +741,7 @@ function drawFarHills() {
 // Between the mountains and the decorated trees: a pine forest on its own layer. Each
 // pine leans a little (its top is shifted sideways), so the forest looks natural rather
 // than perfectly upright. Each tree is drawn once into a small canvas and cached.
-const MID_PINES = Array.from({ length: 140 }, (_, i) => ({
+const MID_PINES = Array.from({ length: 180 }, (_, i) => ({
     x: i * 24 + Math.floor(hash(i + 3000) * 16),        // pixels, in this layer's own coordinates
     height: 22 + Math.floor(hash(i + 3100) * 20),
     lean: (hash(i + 3200) - 0.5) * 0.35,
@@ -878,7 +923,7 @@ function drawTreeLights(cx, base, height, index, star) {
 // fences, glowing lamp posts and presents under some of the trees. They share the
 // trees' half-speed parallax, so they sit on the same snowy ground.
 const PROP_TYPES = ['bush', 'bush', 'smallpine', 'rock', 'stump', 'fence', 'lamp', 'bush', 'smallpine']
-const PROPS = Array.from({ length: 120 }, (_, i) => ({
+const PROPS = Array.from({ length: 160 }, (_, i) => ({
     x: i * 80 + Math.floor(hash(i + 1500) * 50),
     type: PROP_TYPES[Math.floor(hash(i + 1600) * PROP_TYPES.length)],
     seed: i
@@ -1442,15 +1487,15 @@ function roofY(g, px) {
 //      wriggles down the chimney (100–230)
 // Anything below the chimney's top is clipped away, so he really goes inside it.
 const SANTA_LEGS = [                      // upside down: boots at the top, his big round bottom below
-    ['...KKK........KKK', '..KKKKK......KKKKK', '..KKKKK......KKKKK', '...KKK........KKK', '...WWWW......WWWW',
-     '...RRRr......RRRr', '...RRRr......RRRr', '....RRRr....RRRr', '....RRRRr..RRRRr', '...RRRRRRRRRRRRRr',
-     '..RRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', 'KKKKKKKKYYYYKKKKKKKK', 'RRRRRRRRRRRRRRRRRRRr',
-     'RRRRRRRRRRRRRRRRRRRr'],
-    ['..KKK..........KKK', '.KKKKK........KKKKK', '.KKKKK........KKKKK', '..KKK..........KKK', '..WWWW........WWWW',
-     '...RRRr......RRRr', '...RRRr......RRRr', '....RRRr....RRRr', '....RRRRr..RRRRr', '...RRRRRRRRRRRRRr',
-     '..RRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', 'KKKKKKKKYYYYKKKKKKKK', 'RRRRRRRRRRRRRRRRRRRr',
-     'RRRRRRRRRRRRRRRRRRRr'],
-].map(f => f.map(row => row.padEnd(20, '.')))
+    ['...KKKK........KKKK', '..KKKKKK......KKKKKK', '..KKKKKK......KKKKKK', '...KKKK........KKKK', '...WWWWW......WWWWW',
+     '...RRRRr......RRRRr', '...RRRRr......RRRRr', '....RRRRr....RRRRr', '....RRRRRr..RRRRRr', '...RRRRRRRRRRRRRRRr',
+     '..RRRRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRRRr', 'RRRRRRRRRRRRRRRRRRRRRr', 'KKKKKKKKKYYYYKKKKKKKKK',
+     'RRRRRRRRRRRRRRRRRRRRRr', 'RRRRRRRRRRRRRRRRRRRRRr'],
+    ['..KKKK..........KKKK', '.KKKKKK........KKKKKK', '.KKKKKK........KKKKKK', '..KKKK..........KKKK', '..WWWWW........WWWWW',
+     '...RRRRr......RRRRr', '...RRRRr......RRRRr', '....RRRRr....RRRRr', '....RRRRRr..RRRRRr', '...RRRRRRRRRRRRRRRr',
+     '..RRRRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRRRr', 'RRRRRRRRRRRRRRRRRRRRRr', 'KKKKKKKKKYYYYKKKKKKKKK',
+     'RRRRRRRRRRRRRRRRRRRRRr', 'RRRRRRRRRRRRRRRRRRRRRr'],
+].map(f => f.map(row => row.padEnd(22, '.')))
 const SANTA_LEGS_COLORS = { K: '#1b1b1b', W: '#f4f4f4', R: '#d42a2a', r: '#9c1c1c', Y: '#ffd23f' }
 
 const santaScene = { t: -1, peekT: -1, nextPeek: 0 }   // t = -1: waiting for the elf; reset by startGame()
@@ -1484,18 +1529,22 @@ function drawChimneySanta(cx, chTop) {
                 // The moment he spots the elf (frame 40): his head jerks up and settles back,
                 // and his hat pops up off his head and lands again a little later.
                 const jerk = t >= 40 && t < 58 ? [3, 3, 3, 2, 2, 2, 1, 1, 1][Math.floor((t - 40) / 2)] : 0
-                const hatLift = t >= 40 && t < 64 ? Math.round(Math.sin((t - 40) / 24 * Math.PI) * 5) : 0
+                // The hat pops up high and bounces once more before it lands: |sin| makes two
+                // humps, and (1 - p) makes each one smaller than the last.
+                const p = (t - 40) / 44
+                const hatLift = t >= 40 && t < 84 ? Math.round(10 * Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p)) : 0
                 const headY = chTop - shown - jerk
-                drawSprite(SANTA_FACE, SANTA_COLORS, cx - 8, headY + SANTA_HAT.length, true)   // looking towards the elf
-                drawSprite(SANTA_HAT, SANTA_COLORS, cx - 8, headY - hatLift, true)
+                drawSprite(SANTA_FACE, SANTA_COLORS, cx - 9, headY + SANTA_HAT.length, true)   // looking towards the elf
+                drawSprite(SANTA_HAT, SANTA_COLORS, cx - 9, headY - hatLift, true)
             } else if (t >= 290) {
                 const shown = t < 315 ? Math.round((t - 290) / 25 * 16) : Math.round(16 * (1 - (t - 315) / (DIVE_END - 315)))
-                drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 10, chTop - shown)
+                drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 11, chTop - shown)
             }
         })
         if (t >= 40 && t < 250) {                 // a black "!" with a white outline, popping up with a bounce
             const pop = t < 48 ? 48 - t : 0
-            const ey = chTop - 13 - 15 + pop
+            const hover = Math.round((Math.sin(frame * 0.08) + 1) * 1.5)   // floats up and down like the presents
+            const ey = chTop - 13 - 17 + pop - hover
             rect(cx - 2, ey - 1, 5, 10, '#ffffff')    // outline around the bar
             rect(cx - 2, ey + 10, 5, 5, '#ffffff')    // outline around the dot
             rect(cx - 1, ey, 3, 8, '#1b1b1b')         // bar
@@ -1522,7 +1571,7 @@ function drawChimneySanta(cx, chTop) {
     }
     const rise = Math.min(1, p / 30, (220 - p) / 30)
     clipAboveChimney(chTop, () => {
-        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - Math.round(rise * 13), Math.floor(p / 60) % 2 === 0)
+        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 9, chTop - Math.round(rise * 13), Math.floor(p / 60) % 2 === 0)
     })
 }
 
@@ -2132,23 +2181,49 @@ function playHoHoHo() {
     src.start()
 }
 
-// ---- Wind: always on, very quiet, a bit stronger the higher the elf is ----
+// ---- Wind: a snowstorm, always on, quiet, a bit stronger the higher the elf is ----
+// A blizzard isn't one broad "whoosh" (that sounds like ocean waves). It's made of:
+//   - howls: noise through NARROW band filters, which leaves a whistling tone, and the
+//     pitch of each howl wanders slowly, like wind whistling past trees
+//   - hiss: very high noise, the sound of snow being blown around
+//   - a little low rumble underneath
+// Each part's pitch or volume is moved by slow oscillators at unrelated speeds, so the
+// pattern never repeats in an obvious, wave-like way.
 function startWind(context) {
-    const src = context.createBufferSource(), f = context.createBiquadFilter()
+    const src = context.createBufferSource()
     src.buffer = noiseBuffer
     src.loop = true
-    f.type = 'bandpass'
-    f.frequency.value = 420
-    f.Q.value = 0.7
-    const gust = context.createOscillator(), gustDepth = context.createGain()   // slowly sweeps the filter: gusts
-    gust.frequency.value = 0.11
-    gustDepth.gain.value = 200
-    gust.connect(gustDepth).connect(f.frequency)
     windGain = context.createGain()
     windGain.gain.value = 0
-    src.connect(f).connect(windGain).connect(master)
+    windGain.connect(master)
+
+    const wobble = (param, speed, depth) => {       // a slow oscillator that moves a setting up and down
+        const lfo = context.createOscillator(), amount = context.createGain()
+        lfo.frequency.value = speed
+        amount.gain.value = depth
+        lfo.connect(amount).connect(param)
+        lfo.start()
+    }
+    const layer = (type, freq, q, level) => {
+        const f = context.createBiquadFilter(), g = context.createGain()
+        f.type = type
+        f.frequency.value = freq
+        f.Q.value = q
+        g.gain.value = level
+        src.connect(f).connect(g).connect(windGain)
+        return { filter: f, gain: g }
+    }
+    const howl1 = layer('bandpass', 720, 10, 2.2)    // whistling howl
+    wobble(howl1.filter.frequency, 0.13, 260)
+    wobble(howl1.filter.frequency, 0.047, 140)
+    wobble(howl1.gain.gain, 0.09, 1.2)
+    const howl2 = layer('bandpass', 1180, 14, 1.4)   // a higher whistle
+    wobble(howl2.filter.frequency, 0.21, 320)
+    wobble(howl2.gain.gain, 0.061, 0.9)
+    const hiss = layer('highpass', 3500, 0.7, 0.22)  // blowing snow
+    wobble(hiss.gain.gain, 0.17, 0.08)
+    layer('lowpass', 160, 0.7, 0.35)                 // rumble
     src.start()
-    gust.start()
 }
 
 // ---- Jingle Bells near the cabin (the 1857 tune is public domain) ----
@@ -2229,7 +2304,7 @@ function updateSound() {
 
     // Wind: very quiet on the ground, a bit stronger ~200 units up
     const height = Math.max(0, Math.min(1, (GROUND_TOP - (player.position.y + player.height)) / 200))
-    windGain.gain.setTargetAtTime(playing ? 0.012 + height * 0.04 : 0, now, 0.6)
+    windGain.gain.setTargetAtTime(playing ? 0.007 + height * 0.025 : 0, now, 0.6)
 
     // Santa's laugh: its volume follows the sleigh, fading in as it flies into view and
     // out as it leaves, and it pans from the left speaker to the right as it crosses.
