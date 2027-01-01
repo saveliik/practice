@@ -1893,13 +1893,17 @@ class Player {
 //  SOUND
 //  Every sound is made in code with the Web Audio API, so there are no sound files
 //  to host or load. The building blocks:
-//    - oscillators: pure tones (sine, square, triangle, sawtooth) for bleeps, bells, trumpets, voices
-//    - noise: random samples, shaped by filters, for snow crunches, breath and wind
-//    - gain nodes: volume knobs, used for fades and for the master volume
+//    - oscillators: tones. Sine and triangle waves sound soft and smooth; square and
+//      sawtooth sound buzzy ("chiptune"), so those are only used through a filter.
+//    - noise: random samples, shaped by filters, for snow crunches, breath, wind, bells
+//    - filters: a low-pass filter removes harsh high frequencies (that's what makes a
+//      sound "smooth" instead of "8-bit")
+//    - reverb: a ConvolverNode adds a soft echo, like playing in a room or outdoors
+//    - gain nodes: volume knobs, used for fades and the master volume
 //  Browsers only allow sound after the player clicks or presses a key, so the audio is
 //  switched on by Start (initAudio). Press M to mute or unmute.
 // =====================================================================
-let audio = null, master = null, noiseBuffer = null
+let audio = null, master = null, reverb = null, noiseBuffer = null
 let windGain = null, musicGain = null
 let muted = false
 
@@ -1914,19 +1918,42 @@ function initAudio() {
         audio = null          // no sound available: the game works fine without it
         return
     }
-    master = audio.createGain()
-    master.gain.value = muted ? 0 : 0.8
-    master.connect(audio.destination)
+    buildAudioGraph(audio)
+}
 
-    // Two seconds of random noise, reused by every noisy sound
-    noiseBuffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate)
+// Sets up the shared parts: master volume, reverb, noise, wind and the music channel.
+// (Kept separate so the same setup can also render sounds offline for testing.)
+function buildAudioGraph(context) {
+    master = context.createGain()
+    master.gain.value = muted ? 0 : 0.8
+    master.connect(context.destination)
+
+    // Noise: two seconds of random samples, reused by every noisy sound
+    noiseBuffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
     const data = noiseBuffer.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
 
-    startWind()
-    musicGain = audio.createGain()
+    // Reverb: its "impulse response" is 2.5 seconds of noise that fades away. Feeding a
+    // sound through it smears it into a soft tail, like an echo in snowy woods.
+    const length = context.sampleRate * 2.5
+    const impulse = context.createBuffer(2, length, context.sampleRate)
+    for (let ch = 0; ch < 2; ch++) {
+        const d = impulse.getChannelData(ch)
+        for (let i = 0; i < length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3)
+    }
+    reverb = context.createConvolver()
+    reverb.buffer = impulse
+    const reverbLevel = context.createGain()
+    reverbLevel.gain.value = 0.35
+    reverb.connect(reverbLevel).connect(master)
+
+    startWind(context)
+    musicGain = context.createGain()
     musicGain.gain.value = 0
     musicGain.connect(master)
+    const musicReverb = context.createGain()               // the music gets extra reverb
+    musicReverb.gain.value = 0.6
+    musicGain.connect(musicReverb).connect(reverb)
 }
 
 function toggleMute() {
@@ -1934,25 +1961,48 @@ function toggleMute() {
     if (master) master.gain.setTargetAtTime(muted ? 0 : 0.8, audio.currentTime, 0.05)
 }
 
-// One note: a tone that starts at `when` (seconds from now), optionally slides to
-// `freqEnd`, and fades out over `dur`. `dest` is where it's plugged in (master by default).
-function tone(freq, when, dur, { type = 'sine', volume = 0.1, freqEnd = null, attack = 0.005, dest = master } = {}) {
+// One note. Options: wave type, volume, a pitch slide (freqEnd), attack and release
+// times, a low-pass filter (lowpass, in Hz), how much goes to the reverb (wet 0–1), and
+// where it's plugged in (dest, the master volume by default).
+function tone(freq, when, dur, { type = 'sine', volume = 0.1, freqEnd = null, attack = 0.01,
+    lowpass = null, wet = 0.2, dest = master, vibrato = 0 } = {}) {
     if (!audio) return
     const t = audio.currentTime + when
     const osc = audio.createOscillator(), gain = audio.createGain()
     osc.type = type
     osc.frequency.setValueAtTime(freq, t)
     if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, t + dur)
+    if (vibrato) {                                           // a gentle wobble in pitch
+        const lfo = audio.createOscillator(), depth = audio.createGain()
+        lfo.frequency.value = 5.5
+        depth.gain.value = freq * vibrato
+        lfo.connect(depth).connect(osc.frequency)
+        lfo.start(t)
+        lfo.stop(t + dur + 0.1)
+    }
     gain.gain.setValueAtTime(0.0001, t)
     gain.gain.exponentialRampToValueAtTime(volume, t + attack)
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    osc.connect(gain).connect(dest)
+    let out = osc.connect(gain)
+    if (lowpass) {
+        const f = audio.createBiquadFilter()
+        f.type = 'lowpass'
+        f.frequency.value = lowpass
+        out = out.connect(f)
+    }
+    out.connect(dest)
+    if (wet > 0) {
+        const send = audio.createGain()
+        send.gain.value = wet
+        out.connect(send).connect(reverb)
+    }
     osc.start(t)
-    osc.stop(t + dur + 0.05)
+    osc.stop(t + dur + 0.1)
 }
 
 // A short burst of filtered noise: low filter = dull crunch, band filter = breath or hiss.
-function noise(when, dur, { volume = 0.1, filter = 'lowpass', freq = 1000, freqEnd = null, q = 1 } = {}) {
+function noise(when, dur, { volume = 0.1, filter = 'lowpass', freq = 1000, freqEnd = null, q = 1,
+    attack = 0.003, wet = 0, dest = master } = {}) {
     if (!audio) return
     const t = audio.currentTime + when
     const src = audio.createBufferSource(), f = audio.createBiquadFilter(), gain = audio.createGain()
@@ -1961,91 +2011,119 @@ function noise(when, dur, { volume = 0.1, filter = 'lowpass', freq = 1000, freqE
     f.frequency.setValueAtTime(freq, t)
     if (freqEnd) f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur)
     f.Q.value = q
-    gain.gain.setValueAtTime(volume, t)
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(volume, t + attack)
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur)
-    src.connect(f).connect(gain).connect(master)
+    const out = src.connect(f).connect(gain)
+    out.connect(dest)
+    if (wet > 0) {
+        const send = audio.createGain()
+        send.gain.value = wet
+        out.connect(send).connect(reverb)
+    }
     src.start(t, Math.random() * 1.5)      // start somewhere random in the noise so no two sound the same
     src.stop(t + dur + 0.05)
 }
 
 // ---- The individual sound effects ----
 
-function playStartSound() {                              // a cheerful two-note bleep
-    tone(660, 0, 0.09, { type: 'square', volume: 0.05 })
-    tone(990, 0.09, 0.16, { type: 'square', volume: 0.05 })
+function playStartSound() {                              // a soft, bright two-note chime
+    tone(784, 0, 0.5, { type: 'triangle', volume: 0.09, wet: 0.4 })
+    tone(1175, 0.1, 0.7, { type: 'triangle', volume: 0.08, wet: 0.4 })
+    tone(1568, 0.1, 0.4, { type: 'sine', volume: 0.03, wet: 0.4 })
 }
 
-function playFinishSound() {                             // a little trumpet fanfare
-    const notes = [[523, 0, 0.14], [659, 0.15, 0.14], [784, 0.3, 0.14], [1047, 0.45, 0.7]]
+function playFinishSound() {                             // a warm brass fanfare
+    const notes = [[523, 0, 0.18], [659, 0.18, 0.18], [784, 0.36, 0.18], [1047, 0.54, 1.2]]
     notes.forEach(([f, when, dur]) => {
-        tone(f, when, dur, { type: 'sawtooth', volume: 0.05, attack: 0.02 })
-        tone(f * 1.5, when, dur, { type: 'square', volume: 0.015, attack: 0.02 })   // a harmony above it
+        // sawtooth through a low-pass filter, with a slow attack and vibrato, sounds like a horn
+        tone(f, when, dur, { type: 'sawtooth', volume: 0.07, attack: 0.04, lowpass: 1600, vibrato: 0.006, wet: 0.5 })
+        tone(f * 0.75, when, dur, { type: 'sawtooth', volume: 0.04, attack: 0.05, lowpass: 1200, vibrato: 0.006, wet: 0.5 })
     })
+    ;[1047, 1319, 1568].forEach(f => tone(f, 0.54, 1.6, { type: 'sine', volume: 0.03, attack: 0.1, wet: 0.6 }))  // shimmer
 }
 
 function playPresentSound() {                            // a sparkly three-note chime
     ;[1319, 1568, 2093].forEach((f, i) => {
-        tone(f, i * 0.06, 0.35, { type: 'triangle', volume: 0.05 })
-        tone(f * 2, i * 0.06, 0.2, { type: 'sine', volume: 0.015 })
+        tone(f, i * 0.07, 0.6, { type: 'sine', volume: 0.07, wet: 0.5 })
+        tone(f * 2, i * 0.07, 0.25, { type: 'sine', volume: 0.015, wet: 0.5 })
     })
 }
 
 let stepCount = 0
-function playStepSound() {                               // boots pressing into snow: a dull crunch
+function playStepSound() {                               // boots pressing into snow: a soft crunch
     stepCount++
-    noise(0, 0.09, { volume: 0.06, filter: 'lowpass', freq: stepCount % 2 ? 900 : 1200 })
-    noise(0.015, 0.05, { volume: 0.025, filter: 'bandpass', freq: 3000, q: 2 })
+    noise(0, 0.1, { volume: 0.075, filter: 'lowpass', freq: stepCount % 2 ? 800 : 1050, attack: 0.01 })
+    noise(0.02, 0.06, { volume: 0.015, filter: 'bandpass', freq: 2600, q: 1.5, attack: 0.01 })
 }
 
 let jumpCount = 0
 function playJumpSound() {                               // a little "hup!" breath, and now and then a giggle
     jumpCount++
-    noise(0, 0.14, { volume: 0.04, filter: 'bandpass', freq: 900, freqEnd: 2200, q: 1.5 })
-    tone(520, 0, 0.1, { type: 'triangle', volume: 0.02, freqEnd: 700 })
+    noise(0, 0.16, { volume: 0.045, filter: 'bandpass', freq: 800, freqEnd: 1800, q: 1.2, attack: 0.02 })
+    tone(440, 0, 0.14, { type: 'triangle', volume: 0.03, freqEnd: 600, lowpass: 1500, wet: 0.1 })
     if (jumpCount % 4 === 0) {                           // "hee-hee"
-        tone(880, 0.08, 0.07, { type: 'square', volume: 0.018, freqEnd: 1040 })
-        tone(990, 0.17, 0.08, { type: 'square', volume: 0.018, freqEnd: 1180 })
+        tone(820, 0.1, 0.09, { type: 'triangle', volume: 0.03, freqEnd: 980, vibrato: 0.02, wet: 0.2 })
+        tone(900, 0.2, 0.1, { type: 'triangle', volume: 0.03, freqEnd: 1080, vibrato: 0.02, wet: 0.2 })
     }
 }
 
-function playFallSound() {                               // a squeaky "whoooa", then a crunch of snow
-    tone(900, 0, 0.4, { type: 'square', volume: 0.05, freqEnd: 260 })
-    noise(0.3, 0.25, { volume: 0.12, filter: 'lowpass', freq: 1200 })
+function playFallSound() {                               // a wobbly "whoooa", then a soft crunch of snow
+    tone(700, 0, 0.45, { type: 'triangle', volume: 0.07, freqEnd: 240, vibrato: 0.03, lowpass: 2000, wet: 0.2 })
+    noise(0.3, 0.3, { volume: 0.12, filter: 'lowpass', freq: 1000, attack: 0.01 })
 }
 
-function playHoHoHo() {                                  // a faint, deep "ho ho ho" from the sky
+// "Ho ho ho": a deep voice made the way speech synthesizers work. A buzzy tone (like
+// vocal cords) goes through two band filters at the frequencies the mouth shapes for
+// an "o" (about 450 Hz and 800 Hz), with a puff of breath for the "h". Lots of reverb,
+// because he's far away up in the sky.
+function playHoHoHo() {
     if (!audio) return
-    ;[0, 0.32, 0.64].forEach(when => {
+    ;[0, 0.36, 0.72].forEach((when, i) => {
         const t = audio.currentTime + when
-        const osc = audio.createOscillator(), f = audio.createBiquadFilter(), gain = audio.createGain()
-        osc.type = 'sawtooth'
-        osc.frequency.setValueAtTime(125, t)
-        osc.frequency.exponentialRampToValueAtTime(100, t + 0.22)
-        f.type = 'bandpass'                              // a band around 500 Hz sounds like an "o" vowel
-        f.frequency.value = 500
-        f.Q.value = 4
-        gain.gain.setValueAtTime(0.0001, t)
-        gain.gain.exponentialRampToValueAtTime(0.06, t + 0.03)
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25)
-        osc.connect(f).connect(gain).connect(master)
-        osc.start(t)
-        osc.stop(t + 0.3)
+        noise(when, 0.07, { volume: 0.05, filter: 'bandpass', freq: 1400, q: 1, attack: 0.01, wet: 0.5 })  // "h"
+        const voice = audio.createOscillator()
+        voice.type = 'sawtooth'
+        voice.frequency.setValueAtTime(i === 2 ? 120 : 112, t + 0.04)
+        voice.frequency.linearRampToValueAtTime(i === 2 ? 88 : 96, t + 0.34)
+        const env = audio.createGain()
+        env.gain.setValueAtTime(0.0001, t)                  // silent until the "o" starts
+        env.gain.setValueAtTime(0.0001, t + 0.03)
+        env.gain.exponentialRampToValueAtTime(0.38, t + 0.08)
+        env.gain.exponentialRampToValueAtTime(0.0001, t + (i === 2 ? 0.5 : 0.34))
+        const mix = audio.createGain()
+        mix.gain.value = 1
+        ;[[450, 5, 1], [800, 7, 0.5]].forEach(([freq, q, level]) => {
+            const f = audio.createBiquadFilter(), g = audio.createGain()
+            f.type = 'bandpass'
+            f.frequency.value = freq
+            f.Q.value = q
+            g.gain.value = level
+            voice.connect(f).connect(g).connect(mix)
+        })
+        const out = mix.connect(env)
+        out.connect(master)
+        const send = audio.createGain()
+        send.gain.value = 0.8
+        out.connect(send).connect(reverb)
+        voice.start(t)
+        voice.stop(t + 0.6)
     })
 }
 
-// ---- Wind: always on, very quiet, stronger the higher the elf is ----
-function startWind() {
-    const src = audio.createBufferSource(), f = audio.createBiquadFilter()
+// ---- Wind: always on, very quiet, a bit stronger the higher the elf is ----
+function startWind(context) {
+    const src = context.createBufferSource(), f = context.createBiquadFilter()
     src.buffer = noiseBuffer
     src.loop = true
     f.type = 'bandpass'
-    f.frequency.value = 450
-    f.Q.value = 0.8
-    const gust = audio.createOscillator(), gustDepth = audio.createGain()   // slowly sweeps the filter: gusts
-    gust.frequency.value = 0.13
-    gustDepth.gain.value = 220
+    f.frequency.value = 420
+    f.Q.value = 0.7
+    const gust = context.createOscillator(), gustDepth = context.createGain()   // slowly sweeps the filter: gusts
+    gust.frequency.value = 0.11
+    gustDepth.gain.value = 200
     gust.connect(gustDepth).connect(f.frequency)
-    windGain = audio.createGain()
+    windGain = context.createGain()
     windGain.gain.value = 0
     src.connect(f).connect(windGain).connect(master)
     src.start()
@@ -2053,9 +2131,10 @@ function startWind() {
 }
 
 // ---- Jingle Bells near the cabin (the 1857 tune is public domain) ----
-// Each note is [frequency, length in beats]; 0 = a rest.
+// Arranged in four parts: a music-box melody, soft chords, a bass line and sleigh bells.
+// Melody notes are [frequency, length in beats]; each bar of the song has one chord.
 const N = { C: 523.25, D: 587.33, E: 659.25, F: 698.46, G: 783.99 }
-const JINGLE_BELLS = [
+const MELODY = [
     [N.E, 1], [N.E, 1], [N.E, 2], [N.E, 1], [N.E, 1], [N.E, 2],
     [N.E, 1], [N.G, 1], [N.C, 1.5], [N.D, 0.5], [N.E, 4],
     [N.F, 1], [N.F, 1], [N.F, 1.5], [N.F, 0.5], [N.F, 1], [N.E, 1], [N.E, 1], [N.E, 0.5], [N.E, 0.5],
@@ -2065,16 +2144,60 @@ const JINGLE_BELLS = [
     [N.F, 1], [N.F, 1], [N.F, 1.5], [N.F, 0.5], [N.F, 1], [N.E, 1], [N.E, 1], [N.E, 0.5], [N.E, 0.5],
     [N.G, 1], [N.G, 1], [N.F, 1], [N.D, 1], [N.C, 4], [0, 4],
 ]
-const BEAT = 0.36                                        // seconds per beat
-const music = { index: 0, nextTime: 0 }
-const MUSIC_RANGE = 1800                                 // world units: how far away you start to hear it
-
-// A soft bell: a sine for the note plus a quieter, higher sine that fades quickly (the "ding").
-function bell(freq, at, dur) {
-    const when = at - audio.currentTime
-    tone(freq, when, dur, { type: 'sine', volume: 0.5, dest: musicGain })
-    tone(freq * 2.01, when, dur * 0.4, { type: 'sine', volume: 0.15, dest: musicGain })
+const CHORDS = {                                           // the notes of each chord, and its bass note
+    C: { notes: [261.63, 329.63, 392.0], bass: 130.81 },
+    F: { notes: [261.63, 349.23, 440.0], bass: 174.61 },
+    G: { notes: [246.94, 293.66, 392.0, 349.23], bass: 98.0 },   // G7
 }
+const BARS = ['C', 'C', 'C', 'C', 'F', 'C', 'G', 'G', 'C', 'C', 'C', 'C', 'F', 'C', 'G', 'C', 'C']
+const BEAT = 0.34                                          // seconds per beat
+const SONG_BEATS = BARS.length * 4
+
+// The whole song as a list of timed events (in beats), sorted, so one scheduler plays every part.
+const SONG = (() => {
+    const events = []
+    let beat = 0
+    MELODY.forEach(([freq, beats]) => {
+        if (freq) events.push({ at: beat, part: 'melody', freq, beats })
+        beat += beats
+    })
+    BARS.forEach((name, bar) => {
+        const chord = CHORDS[name], start = bar * 4
+        if (bar === BARS.length - 1) return                 // the last bar is a rest before the song loops
+        events.push({ at: start, part: 'chord', chord, beats: 4 })
+        events.push({ at: start, part: 'bass', freq: chord.bass, beats: 2 })
+        events.push({ at: start + 2, part: 'bass', freq: chord.bass * 1.5, beats: 2 })   // the fifth
+        for (let b = 0; b < 4; b++) {
+            events.push({ at: start + b, part: 'bells', accent: true })
+            events.push({ at: start + b + 0.5, part: 'bells', accent: false })
+        }
+    })
+    return events.sort((a, b) => a.at - b.at)
+})()
+
+// The four instruments, all smooth: sines and triangles, gentle attacks, filtered, into reverb
+function playSongEvent(e, when) {
+    const d = e.beats * BEAT
+    const opts = { dest: musicGain, wet: 0 }                // the music channel has its own reverb
+    if (e.part === 'melody') {                               // music box / celesta: a sine, plus a quiet bright overtone
+        tone(e.freq, when, d * 1.6 + 0.3, { ...opts, type: 'sine', volume: 0.32, attack: 0.008 })
+        tone(e.freq * 2, when, d * 0.8 + 0.1, { ...opts, type: 'sine', volume: 0.08, attack: 0.005 })
+        tone(e.freq * 3, when, 0.25, { ...opts, type: 'sine', volume: 0.025, attack: 0.003 })
+    } else if (e.part === 'chord') {                         // warm pad: two slightly detuned triangles per note
+        e.chord.notes.forEach(f => {
+            tone(f, when, d, { ...opts, type: 'triangle', volume: 0.035, attack: 0.25, lowpass: 900 })
+            tone(f * 1.004, when, d, { ...opts, type: 'triangle', volume: 0.035, attack: 0.3, lowpass: 900 })
+        })
+    } else if (e.part === 'bass') {                          // soft plucked bass
+        tone(e.freq, when, d * 0.9, { ...opts, type: 'triangle', volume: 0.16, attack: 0.01, lowpass: 600 })
+    } else if (e.part === 'bells') {                         // sleigh bells: a bright shake of high noise
+        noise(when, e.accent ? 0.12 : 0.07, { dest: musicGain, volume: e.accent ? 0.06 : 0.03,
+            filter: 'highpass', freq: 7000, attack: 0.004 })
+    }
+}
+
+const music = { index: 0, songStart: -1 }
+const MUSIC_RANGE = 1800                                   // world units: how far away you start to hear it
 
 // Called every frame. Notes are scheduled a little ahead of time (a "lookahead"), because
 // the browser plays audio on its own precise clock, while frames can be late.
@@ -2083,25 +2206,33 @@ function updateSound() {
     const now = audio.currentTime
     const playing = gameState === 'playing'
 
-    // Wind: 0 → 1 as the elf climbs from the ground to ~200 units up
+    // Wind: very quiet on the ground, a bit stronger ~200 units up
     const height = Math.max(0, Math.min(1, (GROUND_TOP - (player.position.y + player.height)) / 200))
-    windGain.gain.setTargetAtTime(playing ? 0.04 + height * 0.12 : 0, now, 0.6)
+    windGain.gain.setTargetAtTime(playing ? 0.012 + height * 0.04 : 0, now, 0.6)
 
     // Music: silent far away, fading in as the elf gets closer to the cabin
     const distance = CABIN.x - (player.position.x + scrollOffset)
     const closeness = Math.max(0, Math.min(1, 1 - distance / MUSIC_RANGE))
-    const volume = playing ? Math.pow(closeness, 1.6) * 0.12 : 0
+    const volume = playing ? Math.pow(closeness, 1.6) * 0.3 : 0
     musicGain.gain.setTargetAtTime(volume, now, 0.8)
     if (volume < 0.001) {
-        music.nextTime = 0
+        music.songStart = -1                               // start from the top next time
         return
     }
-    if (music.nextTime < now) music.nextTime = now + 0.05
-    while (music.nextTime < now + 0.5) {
-        const [freq, beats] = JINGLE_BELLS[music.index]
-        if (freq) bell(freq, music.nextTime, beats * BEAT * 0.95)
-        music.nextTime += beats * BEAT
-        music.index = (music.index + 1) % JINGLE_BELLS.length
+    if (music.songStart < 0) {
+        music.songStart = now + 0.1
+        music.index = 0
+    }
+    while (true) {
+        const e = SONG[music.index]
+        const at = music.songStart + e.at * BEAT
+        if (at > now + 0.5) break
+        if (at > now - 0.05) playSongEvent(e, at - now)
+        music.index++
+        if (music.index >= SONG.length) {                  // loop the song
+            music.index = 0
+            music.songStart += SONG_BEATS * BEAT
+        }
     }
 }
 
@@ -2138,7 +2269,7 @@ resetPresents()
 function startGame() {
     initAudio()
     playStartSound()
-    music.index = 0
+    music.songStart = -1
     player = new Player()
     blocks = buildLevel()
     resetPresents()
