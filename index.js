@@ -3012,8 +3012,39 @@ function drawLitTitle(canvas, lines) {
 // =====================================================================
 //  GAME LOOP
 // =====================================================================
-function animate() {
+// The game runs at a fixed 60 steps per second, whatever the screen's refresh rate.
+// requestAnimationFrame fires once per screen refresh: 60 times a second on most screens,
+// but 90, 120 or 144 on newer phones and gaming monitors, and less on a slow device. If the
+// game moved one step per refresh, it would run twice as fast on a 120 Hz screen.
+// So each refresh we add the real time that passed to a "time bank" (accumulator) and run
+// one game step for every 1/60 s in the bank: on a 120 Hz screen that's a step every other
+// refresh, on a 30 fps device two steps per refresh. Either way, 60 steps per real second.
+const STEP_MS = 1000 / 60
+const MAX_STEPS = 4              // a very slow device slows down a bit instead of freezing up
+let lastTime = -1, timeBank = 0
+
+function animate(now) {
     requestAnimationFrame(animate)
+    if (lastTime < 0) lastTime = now
+    timeBank += Math.min(250, now - lastTime)   // a long pause (tab in the background) doesn't pile up
+    lastTime = now
+    let steps = 0
+    while (timeBank >= STEP_MS && steps < MAX_STEPS) {
+        gameStep()
+        timeBank -= STEP_MS
+        steps++
+    }
+    if (steps === MAX_STEPS) timeBank = 0           // too far behind: drop the rest instead of catching up forever
+    if (steps === 0) return                          // nothing changed since the last picture: keep it
+
+    // Stretch the pixel buffer onto the real canvas without smoothing → crisp pixels
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.imageSmoothingEnabled = false
+    c.drawImage(buffer, 0, 0, buffer.width * PIXEL * scale, canvas.height)
+}
+
+// One game step: move everything by 1/60 of a second and draw the scene into the pixel buffer.
+function gameStep() {
     frame++
     updateControlsSlide()
     ctx.imageSmoothingEnabled = false      // rotated pictures (axe, falling tree) stay crisp pixels
@@ -3066,11 +3097,6 @@ function animate() {
         drawLitTitle(finishTitle, ['MERRY', 'CHRISTMAS!'])
         drawFinishArt()
     }
-
-    // 2. Stretch the buffer onto the real canvas without smoothing → crisp pixels
-    c.setTransform(1, 0, 0, 1, 0, 0)
-    c.imageSmoothingEnabled = false
-    c.drawImage(buffer, 0, 0, buffer.width * PIXEL * scale, canvas.height)
 }
 
 // Movement, physics and collisions for one frame.
@@ -3220,7 +3246,7 @@ function updatePlayer() {
     }
 }
 
-animate()
+requestAnimationFrame(animate)
 
 
 // =====================================================================
