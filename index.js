@@ -1966,8 +1966,8 @@ function drawHUD() {
     ctx.textBaseline = 'top'
     ctx.fillText(`${collected}/${PRESENTS.length}`, 20, 10)
     if (axeCount > 0) {                                  // carrying an axe
-        rect(50, 3, 16, 20, 'rgba(8, 18, 38, 0.55)')
-        drawAxeIcon(53, 7)
+        rect(50, 3, 18, 24, 'rgba(8, 18, 38, 0.55)')
+        drawAxeIcon(52, 5)
     }
 }
 
@@ -1993,18 +1993,15 @@ class Player {
         const x = P(this.position.x), y = P(this.position.y)
         if (this.chopping) {                        // swinging the axe: raised behind him, then chopping forward
             drawSprite(ELF_STAND, ELF_COLORS, x, y - ELF_HAT_ROWS, false)
+            // The axe sprite rotated around his hand: tipped back over his shoulder while
+            // winding up, then swung forward into the trunk.
             const phase = this.chopping.t % 25
-            if (phase < 15) {
-                pixelLine(x + 11, y + 8, x + 6, y - 5, '#8a5a32')
-                rect(x + 3, y - 9, 5, 5, '#1b1b1b')
-                rect(x + 4, y - 8, 3, 3, '#b8bcc4')
-                rect(x + 4, y - 8, 3, 1, '#eef1f5')
-            } else {
-                pixelLine(x + 11, y + 9, x + 20, y + 6, '#8a5a32')
-                rect(x + 19, y + 3, 4, 6, '#1b1b1b')
-                rect(x + 20, y + 4, 2, 4, '#b8bcc4')
-                rect(x + 22, y + 4, 1, 4, '#eef1f5')
-            }
+            const angle = phase < 15 ? -0.5 - phase * 0.02 : 1.35
+            ctx.save()
+            ctx.translate(x + 11, y + 12)
+            ctx.rotate(angle)
+            ctx.drawImage(getAxeImage(), -12, -19)
+            ctx.restore()
             return
         }
         if (this.stunT > 0) {                       // slipped into a snow pile
@@ -2495,28 +2492,72 @@ let actionShown = false
 
 function resetChopState() {
     chopSites = CHOP_SITES.map((c, i) => ({ ...c, index: 900 + i, state: 'standing', angle: 0, omega: 0, bounced: false, shake: 0 }))
-    axes = AXES.map(a => ({ ...a, top: GROUND_TOP - PRESENT_SIZE - 16, collected: false }))
+    axes = AXES.map(a => ({ ...a, top: GROUND_TOP - AXE_H - 10, collected: false }))
     axeCount = 0
 }
 
-// An axe drawn in pixels: a grey head with a bright cutting edge on a wooden handle
-function drawAxeIcon(x, y, flip = false) {
-    const fx = dx => flip ? x + 10 - dx : x + dx
-    pixelLine(fx(4), y + 3, fx(9), y + 11, '#8a5a32')
-    pixelLine(fx(5), y + 3, fx(10), y + 11, '#5a361c')
-    rect(flip ? fx(5) : fx(0), y, 6, 6, '#1b1b1b')
-    rect(flip ? fx(4) : fx(1), y + 1, 4, 4, '#b8bcc4')
-    rect(flip ? fx(1) : fx(1), y + 1, 1, 4, '#eef1f5')
+// The axe, drawn as a sprite (14 × 20): a steel head with a sharpened bright edge, light,
+// mid and dark steel for its curve, a wooden handle with a highlight and grain running
+// through the head, and a red leather grip wrapped near the end.
+const AXE = [
+    '..kkkk',
+    '.kWLLMkkkk',
+    'kWLLLMMMDDkkk',
+    'kWLLLMMMDDDDk',
+    'kWLLMMMMDDkgHk',
+    'kWLLLMMMDDkgHk',
+    'kWLLLMMMDDDDk',
+    '.kWLLMkkkkkgHk',
+    '..kkkk....kgHk',
+    '..........kgHk',
+    '..........kghk',
+    '..........kgHk',
+    '..........kgHk',
+    '..........kghk',
+    '..........kRRk',
+    '..........kRrk',
+    '..........kRRk',
+    '..........kRrk',
+    '..........kHHk',
+    '...........kk',
+].map(row => row.padEnd(14, '.'))
+const AXE_COLORS = {
+    k: '#1b1b1b', W: '#f4f8fc', L: '#d6dbe2', M: '#a7aeb8', D: '#6e7580',
+    g: '#c49361', H: '#8a5a32', h: '#5a361c', R: '#a52525', r: '#6e1414'
+}
+const AXE_W = 28, AXE_H = 40      // pickup box, in world units
+let axeImage = null               // the sprite drawn once into its own canvas, so it can be rotated when swung
+function getAxeImage() {
+    if (!axeImage) {
+        axeImage = document.createElement('canvas')
+        axeImage.width = 14
+        axeImage.height = 20
+        renderTo(axeImage, () => drawSprite(AXE, AXE_COLORS, 0, 0))
+    }
+    return axeImage
+}
+
+function drawAxeIcon(x, y) {
+    drawSprite(AXE, AXE_COLORS, x, y)
 }
 
 function drawAxes() {
     axes.forEach((a, i) => {
         if (a.collected) return
         const x = P(a.x - scrollOffset)
-        if (x < -20 || x > buffer.width + 20) return
+        if (x < -30 || x > buffer.width + 30) return
         const bob = Math.round((Math.sin(frame * 0.05 + i) + 1) * 1.5)
-        if (mod(frame + i * 30, 90) < 8) rect(x + 1, P(a.top) - 2 - bob, 1, 1, '#ffffff')   // glint
-        drawAxeIcon(x, P(a.top) - bob)
+        const y = P(a.top) - bob
+        // A soft golden halo behind it, gently pulsing, so it stands out from the scenery
+        const pulse = Math.sin(frame * 0.08) * 1.5
+        disc(x + 7, y + 10, Math.round(17 + pulse), 'rgba(255, 205, 40, 0.14)')
+        disc(x + 7, y + 10, Math.round(12 + pulse), 'rgba(255, 215, 60, 0.2)')
+        disc(x + 7, y + 10, Math.round(8 + pulse), 'rgba(255, 235, 120, 0.28)')
+        drawAxeIcon(x, y)
+        for (let k = 0; k < 3; k++) {                        // sparkles circling it
+            const ang = frame * 0.04 + k * 2.1
+            if (mod(frame + k * 9, 30) < 20) rect(x + 7 + Math.round(Math.cos(ang) * 13), y + 10 + Math.round(Math.sin(ang) * 13), 1, 1, '#fff4c0')
+        }
     })
 }
 
@@ -2579,7 +2620,9 @@ function updateChopping() {
 function drawChopSites() {
     chopSites.forEach(site => {
         const px = P(site.pivot - scrollOffset)
-        if (px < -30 || px > buffer.width + CHOP_TREE_HEIGHT + 30) return
+        // Skip it only when no part of it can be on screen: standing, its branches reach
+        // ~35 px either side of the trunk; lying down, it reaches CHOP_TREE_HEIGHT to the right.
+        if (px + CHOP_TREE_HEIGHT + 40 < 0 || px - 40 > buffer.width) return
         const py = GROUND_PX - 5
         const img = treeImage(site.index, CHOP_TREE_HEIGHT)
         const shake = site.shake > 0 ? (site.shake % 2 ? 1 : -1) : 0
@@ -2807,6 +2850,7 @@ function drawLitTitle(canvas, lines) {
 function animate() {
     requestAnimationFrame(animate)
     frame++
+    ctx.imageSmoothingEnabled = false      // rotated pictures (axe, falling tree) stay crisp pixels
 
     // 1. Draw the scene into the small pixel buffer, back to front
     drawSky()
@@ -2864,11 +2908,23 @@ function animate() {
 }
 
 // Movement, physics and collisions for one frame.
-function updatePlayer() {
+// The camera. Instead of only scrolling when the elf hits an edge, it always glides towards
+// a target: the elf about a third of the way in from the side he's walking AWAY from, so
+// there's the same big view ahead of him whether he walks right or left. When he turns
+// around, the camera pans smoothly to the other side (it moves 8% of the way each frame).
+// The elf's world position stays the same; only what's on screen shifts.
+function updateCamera() {
     const viewWidth = buffer.width * PIXEL
-    const rightEdge = Math.min(400, viewWidth * 0.5)
-    const leftEdge = Math.min(100, viewWidth * 0.2)
     const maxScroll = Math.max(0, LEVEL_END - viewWidth)
+    const worldX = player.position.x + scrollOffset
+    const rightLead = Math.min(400, viewWidth * 0.5)          // walking right: elf this far from the left edge
+    const lead = player.facingLeft ? viewWidth - rightLead - player.width : rightLead
+    const target = Math.max(0, Math.min(maxScroll, worldX - lead))
+    scrollOffset += (target - scrollOffset) * 0.08
+    player.position.x = worldX - scrollOffset
+}
+
+function updatePlayer() {
 
     player.velocity.x = 0
     player.walking = false
@@ -2897,23 +2953,16 @@ function updatePlayer() {
     else if (keys.right.pressed && !keys.left.pressed) {
         player.facingLeft = false
         player.walking = true
-        if (player.position.x < rightEdge || scrollOffset >= maxScroll) {
-            player.velocity.x = MOVE_SPEED
-        } else {
-            scrollOffset = Math.min(maxScroll, scrollOffset + MOVE_SPEED)
-        }
+        player.velocity.x = MOVE_SPEED
     }
     else if (keys.left.pressed && !keys.right.pressed) {
         player.facingLeft = true
         player.walking = true
-        if (player.position.x > leftEdge || scrollOffset <= 0) {
-            player.velocity.x = -MOVE_SPEED
-        } else {
-            scrollOffset = Math.max(0, scrollOffset - MOVE_SPEED)
-        }
+        player.velocity.x = -MOVE_SPEED
     }
 
     player.update()
+    updateCamera()
 
     // Keep the player inside the map
     const minX = -scrollOffset
@@ -2959,12 +3008,12 @@ function updatePlayer() {
     // Picking up an axe: same box test as the presents
     axes.forEach(a => {
         if (!a.collected
-            && playerWorldX < a.x + PRESENT_SIZE && playerWorldX + player.width > a.x
-            && player.position.y < a.top + PRESENT_SIZE && player.position.y + player.height > a.top) {
+            && playerWorldX < a.x + AXE_W && playerWorldX + player.width > a.x
+            && player.position.y < a.top + AXE_H && player.position.y + player.height > a.top) {
             a.collected = true
             axeCount++
             playAxePickupSound()
-            burst(P(a.x) + 5, P(a.top) + 5)
+            burst(P(a.x) + 7, P(a.top) + 8)
         }
     })
 
