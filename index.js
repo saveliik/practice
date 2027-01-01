@@ -31,7 +31,7 @@ const CONTROLS_SLIDE_FRAMES = 50
 function layoutGame() {
     const e = controlsShown * controlsShown * (3 - 2 * controlsShown)   // smoothstep: eases in and out
     const buttonsHeight = Math.round(buttonBar.offsetHeight * e)
-    buttonBar.style.translate = `-50% ${(1 - e) * 105}%`
+    buttonBar.style.translate = `0 ${(1 - e) * 105}%`
     if (canvas.width !== innerWidth || canvas.height !== innerHeight - buttonsHeight) {
         canvas.width = innerWidth
         canvas.height = innerHeight - buttonsHeight
@@ -2451,7 +2451,8 @@ function playSongEvent(e, when) {
     }
 }
 
-const music = { index: 0, songStart: -1 }
+const music = { index: 0, songStart: -1, silentSince: -1 }
+const MENU_MUSIC_VOLUME = 0.14
 const MUSIC_RANGE = 1800                                   // world units: how far away you start to hear it
 
 // Called every frame. Notes are scheduled a little ahead of time (a "lookahead"), because
@@ -2479,12 +2480,19 @@ function updateSound() {
     }
     sleighGain.gain.setTargetAtTime(sleighVolume, now, 0.4)
 
-    // Music: silent far away, fading in as the elf gets closer to the cabin
+    // Music (Jingle Bells), on one timeline the whole time:
+    //  - menu: plays quietly; when you press Start it fades out quickly, along with the
+    //    touch buttons sliding up (you start far from the cabin, so its volume is 0).
+    //  - playing: silent far away, fading in as the elf gets closer to the cabin.
+    //  - finished: the same song just keeps going (same volume rule, elf at the door), so
+    //    the finish screen continues the cabin music instead of restarting it.
     const distance = CABIN.x - (player.position.x + scrollOffset)
     const closeness = Math.max(0, Math.min(1, 1 - distance / MUSIC_RANGE))
-    const volume = playing ? Math.pow(closeness, 1.6) * 0.17 : 0
-    musicGain.gain.setTargetAtTime(volume, now, 0.8)
-    if (volume < 0.001) {
+    const volume = gameState === 'menu' ? MENU_MUSIC_VOLUME : Math.pow(closeness, 1.6) * 0.17
+    musicGain.gain.setTargetAtTime(volume, now, volume < 0.001 ? 0.25 : 0.8)
+    if (volume >= 0.001) music.silentSince = -1
+    else if (music.silentSince < 0) music.silentSince = now
+    if (volume < 0.001 && now - music.silentSince > 1.5) {  // only once the fade-out has finished
         music.songStart = -1                               // start from the top next time
         return
     }
@@ -2721,7 +2729,6 @@ resetChopState()
 function startGame() {
     initAudio()
     playStartSound()
-    music.songStart = -1
     player = new Player()
     blocks = buildLevel()
     resetPresents()
@@ -2753,6 +2760,9 @@ function finishGame() {
 }
 
 document.getElementById('start-button').addEventListener('click', startGame)
+// Browsers don't allow a page to make sound until the player touches or presses something.
+// So the menu music starts on the very first tap, click or key press anywhere.
+;['pointerdown', 'keydown'].forEach(type => addEventListener(type, () => initAudio(), { once: true }))
 document.getElementById('again-button').addEventListener('click', playAgain)
 
 // Play again: a brand new random map, then start. (Falling into a pit calls startGame()
@@ -3130,10 +3140,10 @@ const rightButton = document.getElementById('right')
 
 const buttons = [leftButton, upButton, rightButton]
 
-// Each touch button is a little pixel-art picture: a red Christmas button with a snow cap,
-// a sprig of holly and a white arrow. It's drawn with the game's own helpers (renderTo,
-// rect, drawSprite) into a 26 × 26 canvas that CSS scales up with crisp pixels, so it
-// matches the rest of the game. Pressing it redraws it pushed down.
+// Each touch button is a little pixel-art gingerbread cookie: a white icing face with a
+// piped edge, candy dots in the corners and an arrow made of striped red candy. It's drawn
+// with the game's own helpers (renderTo, rect, hash) into a 26 × 26 canvas that CSS scales
+// up with crisp pixels. Pressing it redraws it with the icing pushed down onto the cookie.
 const ARROW_RIGHT = [
     'kkkk.....',
     'kWWkk....',
@@ -3144,40 +3154,76 @@ const ARROW_RIGHT = [
     'kkWWkk...',
     'kWWkk....',
     'kkkk.....',
-].map(r => r.replace(/k/g, 'k'))
-const ARROW_UP = rotateLeft(ARROW_RIGHT)
-const ARROWS = { left: ARROW_RIGHT.map(r => [...r].reverse().join('')), right: ARROW_RIGHT, up: ARROW_UP }
-const ARROW_COLORS = { k: '#1b1b1b', W: '#f4f4f4' }
+]
+const ARROWS = { left: ARROW_RIGHT.map(r => [...r].reverse().join('')), right: ARROW_RIGHT, up: rotateLeft(ARROW_RIGHT) }
+const GINGER = { light: '#c47a3e', mid: '#a0522d', dark: '#7a3b1c', edge: '#3e1d0c' }
+
+function candyDot(x, y, color, shine) {               // a 2 × 2 candy with a glint
+    rect(x, y, 2, 2, color)
+    rect(x, y, 1, 1, shine)
+}
 
 function drawControlButton(canvas, dir, pressed) {
     renderTo(canvas, () => {
         ctx.clearRect(0, 0, 26, 26)
-        const down = pressed ? 2 : 0                     // pressed: the face sinks onto its base
-        // the dark base (the button's "depth")
-        rect(2, 6, 22, 19, '#1b1b1b'); rect(1, 7, 24, 17, '#1b1b1b')
-        rect(3, 21, 20, 3, '#7a1414')
-        // the red face with rounded corners, a highlight on top and shade at the bottom
-        const top = 5 + down, h = 16
-        rect(2, top, 22, h, '#1b1b1b'); rect(1, top + 1, 24, h - 2, '#1b1b1b')
-        rect(3, top + 1, 20, h - 2, pressed ? '#b02323' : '#c62828'); rect(2, top + 2, 22, h - 4, pressed ? '#b02323' : '#c62828')
-        rect(3, top + 1, 20, 1, pressed ? '#c62828' : '#e53935')
-        rect(3, top + h - 3, 20, 2, pressed ? '#961c1c' : '#a32020')
-        // a lumpy snow cap along the top, with a few drips
-        for (let x = 2; x < 24; x++) {
-            const lump = 2 + Math.round(hash(x * 13 + 7) * 1.4)
-            rect(x, top - 1, 1, lump, '#f4f8fc')
-            rect(x, top - 1 + lump, 1, 1, '#b9cfe6')
-            if (hash(x * 31) > 0.82 && x > 3 && x < 22) rect(x, top + lump, 1, 2, '#dfeaf6')
-        }
-        rect(3, top - 2, 7, 1, '#f4f8fc'); rect(14, top - 2, 6, 1, '#f4f8fc')
-        // holly on the snow, top left: two leaves and three berries
-        rect(3, top - 2, 4, 2, '#2e7d32'); rect(4, top - 3, 2, 1, '#2e7d32'); rect(4, top - 1, 3, 1, '#1b5e20')
-        rect(7, top - 1, 4, 2, '#2e7d32'); rect(8, top - 2, 2, 1, '#43a047'); rect(8, top, 3, 1, '#1b5e20')
-        rect(6, top - 2, 1, 1, '#e53935'); rect(7, top - 3, 1, 1, '#e53935'); rect(6, top - 3, 1, 1, '#ff6f61')
-        // the arrow, centred on the face
-        drawSprite(ARROWS[dir], ARROW_COLORS, 9 - (dir === 'up' ? 0 : 0) + (dir === 'left' ? -1 : 0) + (dir === 'right' ? 1 : 0), top + 4)
+        const down = pressed ? 2 : 0
+        // the cookie underneath: its baked edge shows below the icing (the button's depth)
+        rect(2, 3, 22, 22, GINGER.edge); rect(1, 4, 24, 20, GINGER.edge)
+        rect(2, 4, 22, 20, GINGER.mid)
+        rect(2, 20, 22, 3, GINGER.dark)
+        for (let i = 0; i < 20; i++) if (hash(i * 17 + 3) > 0.6) rect(3 + (i % 10) * 2, 20 + (i > 9 ? 1 : 0), 1, 1, GINGER.light)
+        // the icing face, with rounded corners, a highlight and a soft shadow at the bottom
+        const top = 2 + down, h = 18
+        rect(2, top, 22, h, '#5c4a3a'); rect(1, top + 1, 24, h - 2, '#5c4a3a')
+        rect(3, top + 1, 20, h - 2, '#f7f3ee'); rect(2, top + 2, 22, h - 4, '#f7f3ee')
+        rect(3, top + 1, 20, 1, '#ffffff')
+        rect(3, top + h - 3, 20, 2, pressed ? '#d3c8bb' : '#ddd4c9')
+        // piped icing edge: little bumps just inside the rim
+        for (let x = 4; x < 22; x += 2) { rect(x, top + 2, 1, 1, '#e4dbd0'); rect(x + 1, top + h - 4, 1, 1, '#d3c8bb') }
+        for (let y = top + 4; y < top + h - 4; y += 2) { rect(3, y, 1, 1, '#e4dbd0'); rect(22, y + 1, 1, 1, '#e4dbd0') }
+        // candies in the corners
+        candyDot(4, top + 3, '#d62828', '#ff8a80')
+        candyDot(20, top + 3, '#2e9e44', '#8fe39f')
+        candyDot(4, top + h - 6, '#2e9e44', '#8fe39f')
+        candyDot(20, top + h - 6, '#e0b020', '#fff0a0')
+        // the arrow: red candy with white stripes running diagonally, and a dark outline
+        const arrow = ARROWS[dir], ax = 9 + (dir === 'left' ? -1 : dir === 'right' ? 1 : 0), ay = top + 4
+        arrow.forEach((row, r) => [...row].forEach((ch, i) => {
+            if (ch === '.') return
+            const stripe = (i + r) % 4 === 0
+            rect(ax + i, ay + r, 1, 1, ch === 'k' ? '#5a0f0f' : stripe ? '#ffffff' : '#d62828')
+        }))
     })
 }
+
+// The bar behind the buttons: a slab of gingerbread (speckled brown, lighter on top),
+// with a dark line and a wavy strip of white icing with candy dots along its top edge,
+// which makes the border between the game and the buttons. One canvas pixel = 1vw, the
+// same pixel size as the buttons, so the whole bar lines up as one pixel-art picture.
+function drawButtonBar() {
+    const bar = document.getElementById('bar-art')
+    renderTo(bar, () => {
+        const W = bar.width, H = bar.height
+        for (let y = 0; y < H; y++) {
+            for (let x = 0; x < W; x++) {
+                const n = hash(x * 92821 + y * 68917)
+                let c = y < 8 ? GINGER.light : y > H - 6 ? GINGER.dark : GINGER.mid
+                if (n < 0.07) c = GINGER.dark
+                else if (n > 0.93) c = GINGER.light
+                rect(x, y, 1, 1, c)
+            }
+        }
+        rect(0, 0, W, 1, '#1b1b1b')                             // the border line
+        for (let x = 0; x < W; x++) {                           // wavy icing under it
+            const wave = 2 + Math.round((Math.sin(x * 0.55) + 1) * 0.6)
+            rect(x, 1, 1, wave, '#f7f3ee')
+            rect(x, 1 + wave, 1, 1, '#d3c8bb')
+            if (mod(x, 7) === 3) candyDot(x, 1, ['#d62828', '#2e9e44', '#e0b020'][Math.floor(x / 7) % 3], '#ffffff')
+        }
+        for (let x = 2; x < W - 1; x += 3) rect(x, H - 3, 1, 1, '#f7f3ee')   // a dotted icing line at the bottom
+    })
+}
+drawButtonBar()
 
 ;[[leftButton, 'left'], [upButton, 'up'], [rightButton, 'right']].forEach(([button, dir]) => {
     button.textContent = ''
