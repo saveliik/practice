@@ -132,22 +132,26 @@ const REINDEER_COLORS = {
 const RUDOLPH_COLORS = { ...REINDEER_COLORS, N: '#ff3b3b' }  // the lead reindeer's red nose
 const REINDEER_COUNT = 5
 
-// Santa's head, for peeking out of the cabin's chimney
+// Santa's head, for peeking out of the cabin's chimney (16 × 16 pixels)
 const SANTA_HEAD = [
-    '.......WW...',
-    '.....RRRW...',
-    '....RRRR....',
-    '...RRRRR....',
-    '..WWWWWWWW..',
-    '..SSKSSKSS..',
-    '..SPSSSSPS..',
-    '..WSSSSSSW..',
-    '.WWWWSSWWWW.',
-    '.WWWWWWWWWW.',
-    '..WWWWWWWW..',
-    '...WWWWWW...',
+    '.............WW.',
+    '..........RRRWWW',
+    '.......RRRRRRRk.',
+    '.....RRRRRRRRk..',
+    '....RRRRRRRRRk..',
+    '...WWWWWWWWWWW..',
+    '..WWWWWWWWWWWWW.',
+    '...SSwwSSSwwSS..',
+    '...SSKSSSSKSSS..',
+    '..SPSSSNNSSSPS..',
+    '..WWWWWWWWWWWWW.',
+    '.WWWWWWSSWWWWWWW',
+    '.WWWWWWWWWWWWWW.',
+    '..WWWWWWWWWWWW..',
+    '...WWWWWWWWWW...',
+    '.....WWWWWW.....',
 ]
-const SANTA_COLORS = { W: '#f4f4f4', R: '#d42a2a', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c' }
+const SANTA_COLORS = { W: '#f4f4f4', w: '#ffffff', R: '#d42a2a', k: '#8e1b1b', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c', N: '#eea3a0' }
 
 const LIGHT_COLORS = ['#ff3b3b', '#3bff6b', '#ffd23f', '#3bb6ff']
 const mod = (a, n) => ((a % n) + n) % n   // remainder that is never negative
@@ -203,8 +207,21 @@ function rotateLeft(rows) {            // turns a sprite a quarter turn anticloc
 }
 const ELF_LYING = rotateLeft(ELF_STAND)                   // 20 wide × 15 tall
 const ELF_SIT = [...ELF_BODY.slice(0, 15), '..kRWRWRWBBBBk.', '..kkkkkkkkkkkk.']
-const FALL_CAPTIONS = ['WHOA!', 'OOF!', 'AAAH!', 'EEK!', 'WAAH!']
-const STUN_LENGTH = 150      // frames: lie 0–55, sit up 55–80, stand and brush off 80–150
+const STUN_LENGTH = 150      // frames: lie 0–55, sit up 55–80, stand and brush the hat 80–150
+
+// Brushing snow off his hat: the standing sprite with the hand moved up to the hat.
+// editSprite() changes single pixels, given as [row, column, new character].
+function editSprite(rows, edits) {
+    const grid = rows.map(row => row.split(''))
+    edits.forEach(([r, c, ch]) => { grid[r][c] = ch })
+    return grid.map(row => row.join(''))
+}
+const HAND_DOWN_GONE = [[14, 10, 'G'], [14, 11, 'G']]                              // hide the usual hand
+const RAISED_ARM = [6, 7, 8, 9, 10, 11].flatMap(r => [[r, 13, 'G'], [r, 14, 'k']])  // sleeve up the side
+const ELF_BRUSH = [
+    editSprite(ELF_STAND, [...HAND_DOWN_GONE, ...RAISED_ARM, [5, 13, 'S'], [5, 14, 'S'], [4, 13, 'S']]),  // hand on the brim
+    editSprite(ELF_STAND, [...HAND_DOWN_GONE, ...RAISED_ARM, [4, 12, 'S'], [4, 13, 'S'], [3, 12, 'S'], [5, 14, 'k']]), // hand on top
+]
 
 const CANDY_CANE = [
     '..kkk..',
@@ -237,10 +254,10 @@ const PRESENT_PALETTES = [
 // =====================================================================
 //   jump height   = JUMP_STRENGTH² / (2 × gravity)        = 125
 //   time in air   = 2 × JUMP_STRENGTH / gravity            = 50 frames
-//   jump distance = time in air × MOVE_SPEED               = 150
+//   jump distance = time in air × MOVE_SPEED               = 135
 const gravity = 0.4
 const JUMP_STRENGTH = 10
-const MOVE_SPEED = 3
+const MOVE_SPEED = 2.7
 
 // =====================================================================
 //  LEVEL LAYOUT (world units; heights measured up from the ground)
@@ -301,7 +318,7 @@ function restingHeight(p) {
 const DECORATIONS = [
     { type: 'cane', x: 860 },
     { type: 'cane', x: 1650 },
-    { type: 'cane', x: 2960 },
+    { type: 'sign', x: 2960 },   // the FINISH signpost in front of the cabin
 ]
 
 // Snowmen (x = the middle of the snowman). The first one stands right under the spot
@@ -337,11 +354,7 @@ const STARS = Array.from({ length: 90 }, (_, i) => ({
     phase: Math.floor(hash(i * 11 + 3) * 120)
 }))
 
-// Distant pine silhouettes (slow parallax) and near trees (half-speed parallax).
-const FAR_TREES = Array.from({ length: 60 }, (_, i) => ({
-    x: i * 70 + Math.floor(hash(i + 700) * 40),
-    height: 18 + Math.floor(hash(i + 800) * 16)
-}))
+// Decorated trees (half-speed parallax), on the layer closest behind the level.
 const TREES = Array.from({ length: 30 }, (_, i) => ({
     x: i * 160 + Math.floor(hash(i + 50) * 60),   // world units
     height: 52 + Math.floor(hash(i + 90) * 30),   // pixels
@@ -616,15 +629,55 @@ function drawFarHills() {
         rect(x, GROUND_PX - h, 1, h, '#1a3050')
         rect(x, GROUND_PX - h, 1, 1, '#2d4a70')
     }
-    const off3 = P(scrollOffset * 0.35)
-    FAR_TREES.forEach(t => {
-        const cx = P(t.x) - off3
-        if (cx < -10 || cx > buffer.width + 10) return
-        for (let r = 0; r < t.height; r++) {
-            const hw = Math.floor(r * 0.35) + (r % 4 === 3 ? 0 : 1)
-            rect(cx - hw, GROUND_PX - 14 - t.height + r, hw * 2 + 1, 1, '#18344f')
-            if (r % 4 === 3) rect(cx - hw, GROUND_PX - 14 - t.height + r, 1, 1, '#35557c')
-        }
+    drawMidForest()
+}
+
+// Between the mountains and the decorated trees: a pine forest on its own layer. Each
+// pine leans a little (its top is shifted sideways), so the forest looks natural rather
+// than perfectly upright. Each tree is drawn once into a small canvas and cached.
+const MID_PINES = Array.from({ length: 140 }, (_, i) => ({
+    x: i * 24 + Math.floor(hash(i + 3000) * 16),        // pixels, in this layer's own coordinates
+    height: 22 + Math.floor(hash(i + 3100) * 20),
+    lean: (hash(i + 3200) - 0.5) * 0.35,
+    image: null
+}))
+
+function midPineImage(p) {
+    if (!p.image) {
+        const img = document.createElement('canvas')
+        img.width = 40
+        img.height = p.height + 4
+        renderTo(img, () => {
+            const h = p.height
+            for (let r = 0; r < h; r++) {
+                const x = 20 + Math.round(p.lean * (h - r))          // the top leans the most
+                const hw = Math.max(0, Math.floor(r * 0.36) - (r % 5 === 4 ? 1 : 0))
+                rect(x - hw, r, hw, 1, '#22504a')                     // lit side
+                rect(x, r, hw + 1, 1, '#183c39')                      // shaded side
+                if (r % 5 === 0 && r > 3) {                           // snow on the branch tips
+                    rect(x - hw, r, 2, 1, '#a3bfd6')
+                    rect(x + hw - 1, r, 2, 1, '#6f8fae')
+                }
+            }
+            rect(19, h, 2, 4, '#2a2420')                              // trunk
+        })
+        p.image = img
+    }
+    return p.image
+}
+
+function drawMidForest() {
+    const off = P(scrollOffset * 0.3)
+    const ground = wx => GROUND_PX - 20 + Math.round(Math.sin(wx * 0.02) * 3)
+    for (let x = 0; x < buffer.width; x++) {
+        const top = ground(x + off)
+        rect(x, top, 1, GROUND_PX - top, '#2a4466')
+        rect(x, top, 1, 1, '#6787ae')
+    }
+    MID_PINES.forEach(p => {
+        const sx = p.x - off
+        if (sx < -30 || sx > buffer.width + 30) return
+        ctx.drawImage(midPineImage(p), sx - 20, ground(p.x) + 2 - p.height)
     })
 }
 
@@ -846,31 +899,40 @@ function drawSnow() {
     })
 }
 
-// The pits are lined with sharp candy-cane spikes: mostly snapped-off shards with
-// jagged tops, some with sharp points, a few whole canes with their hook. Positions
-// come from the pit's world position, so they stay put as the camera moves.
-function drawCandySpike(x, bottom, h, kind, seed) {
-    const top = bottom - h
-    for (let r = 0; r < h; r++) {
-        const y = top + r
-        const w = kind === 'point' && r < 3 ? r + 1 : 3          // a point narrows to 1 pixel
-        const inset = Math.floor((3 - w) / 2)
+// The pits are full of candy-cane spikes in two overlapping rows: a darker back row and
+// a brighter front row. Each stick leans at its own angle. Most are snapped off with
+// jagged ends, some end in sharp points, a few still have their hook. Positions come
+// from the pit's world position, so they stay put as the camera moves.
+const CANDY_BACK = { red: '#8e1b1b', redLight: '#a52525', redShade: '#6e1414', white: '#a9a9b8', whiteShade: '#8a8a9a' }
+const CANDY_FRONT = { red: '#e02b2b', redLight: '#ff6a6a', redShade: '#9c1c1c', white: '#f4f4f4', whiteShade: '#c3c3cf' }
+
+function drawCandyStick(x0, bottom, length, lean, kind, seed, pal) {
+    let endX = x0, endY = bottom
+    for (let t = 0; t < length; t++) {
+        const cx = x0 + Math.round(lean * t)                       // lean moves it sideways as it rises
+        const y = bottom - t
+        const w = kind === 'point' && t > length - 4 ? Math.max(1, length - t) : 3   // narrows to a point
+        const x = cx - Math.floor(w / 2)
         for (let c = 0; c < w; c++) {
-            const stripe = mod(y + x + c + seed, 4) < 2            // diagonal red and white stripes
-            let color = stripe ? '#e02b2b' : '#f4f4f4'
-            if (w === 3 && c === 2) color = stripe ? '#9c1c1c' : '#c3c3cf'   // shaded right side
-            rect(x + inset + c, y, 1, 1, color)
+            const stripe = mod(t + c * (lean >= 0 ? 1 : -1) + seed, 5) < 2           // spiral stripes
+            let color = stripe ? pal.red : pal.white
+            if (w === 3 && c === 0) color = stripe ? pal.redLight : pal.white          // lit edge
+            if (w === 3 && c === 2) color = stripe ? pal.redShade : pal.whiteShade    // shaded edge
+            rect(x + c, y, 1, 1, color)
         }
+        endX = cx
+        endY = y
     }
-    if (kind === 'broken') {                                       // jagged snapped-off top
-        rect(x, top - 1, 1, 1, '#f4f4f4')
-        rect(x + 2, top - 2, 1, 2, '#e02b2b')
-        rect(x + 1, top, 1, 1, '#ffd6d6')
-    } else if (kind === 'hook') {                                  // a whole cane with its hook
-        rect(x - 1, top - 2, 3, 2, '#e02b2b')
-        rect(x - 3, top - 2, 2, 1, '#f4f4f4')
-        rect(x - 4, top - 1, 1, 2, '#e02b2b')
-        rect(x - 4, top + 1, 1, 1, '#f4f4f4')
+    if (kind === 'broken') {                                       // jagged snapped-off end
+        rect(endX - 1, endY - 1, 1, 1, pal.white)
+        rect(endX + 1, endY - 2, 1, 2, pal.red)
+        rect(endX, endY, 1, 1, '#ffd6d6')                           // the pale inside showing
+    } else if (kind === 'hook') {                                  // the cane's curl
+        const dir = lean >= 0 ? -1 : 1
+        rect(endX - 1, endY - 2, 3, 2, pal.red)
+        rect(endX + dir * 2, endY - 2, 1, 1, pal.white)
+        rect(endX + dir * 3, endY - 1, 1, 2, pal.red)
+        rect(endX + dir * 3, endY + 1, 1, 1, pal.white)
     }
 }
 
@@ -879,12 +941,17 @@ function drawPits() {
         const x0 = P(pit.x - scrollOffset), w = P(pit.width)
         if (x0 + w < 0 || x0 > buffer.width) return
         const seed = P(pit.x)
-        rect(x0, GROUND_PX + 4, w, buffer.height - GROUND_PX - 4, 'rgba(30, 12, 24, 0.45)') // deep shadow
-        for (let i = 1; i < w - 3; i += 4) {
-            const r = hash(seed + i * 13)
-            const kind = r < 0.55 ? 'broken' : r < 0.85 ? 'point' : 'hook'
-            const h = 9 + Math.floor(hash(seed + i * 7) * 10)
-            drawCandySpike(x0 + i + (hash(seed + i * 3) < 0.5 ? 0 : 1), buffer.height, h, kind, seed + i)
+        rect(x0, GROUND_PX + 4, w, buffer.height - GROUND_PX - 4, 'rgba(30, 12, 24, 0.5)') // deep shadow
+        const kindOf = r => r < 0.5 ? 'broken' : r < 0.85 ? 'point' : 'hook'
+        for (let i = 0; i < w; i += 3) {                           // back row: shorter, darker, many
+            const h = hash(seed + i * 19)
+            drawCandyStick(x0 + i, buffer.height, 8 + Math.floor(h * 7), (hash(seed + i * 23) - 0.5) * 0.9,
+                kindOf(hash(seed + i * 29)), seed + i, CANDY_BACK)
+        }
+        for (let i = 2; i < w - 1; i += 5) {                       // front row: taller, brighter, overlapping
+            const h = hash(seed + i * 7)
+            drawCandyStick(x0 + i, buffer.height, 11 + Math.floor(h * 9), (hash(seed + i * 11) - 0.5) * 0.8,
+                kindOf(hash(seed + i * 13)), seed + i * 3, CANDY_FRONT)
         }
     })
 }
@@ -992,13 +1059,12 @@ class Block {
             if (seg % 4 === 0 && seg !== 0) {                         // a bulb every 4 pixels between brackets
                 rect(x + i, y + 7 + sag, 2, 2, lightColor(Math.floor(i / 4)))
                 rect(x + i, y + 7 + sag, 1, 1, 'rgba(255, 255, 255, 0.6)')
-            } else if (seg > 1 && seg < 15 && seg % 4 !== 1 && seg % 4 !== 3 && hash(seed + i) < 0.75) {
-                // Icicles hanging from the plank: most thin, some wide at the top
-                const len = 1 + Math.floor(hash(seed + i * 5) * 4)
-                const wide = hash(seed + i * 11) < 0.3
-                rect(x + i, y + 6, wide ? 2 : 1, Math.min(2, len), '#cfe6fa')
+            } else if (seg > 1 && seg < 15 && seg % 4 === 2 && hash(seed + i) < 0.6) {
+                // Icicles hanging from the plank: 2 pixels wide at the top, tapering to a tip
+                const len = 3 + Math.floor(hash(seed + i * 5) * 4)
+                rect(x + i, y + 6, 2, Math.ceil(len / 2), '#cfe6fa')
                 rect(x + i, y + 6, 1, len, '#cfe6fa')
-                rect(x + i, y + 6, 1, 1, '#ffffff')
+                rect(x + i, y + 6, 2, 1, '#ffffff')
                 rect(x + i, y + 5 + len, 1, 1, '#a9c8e6')          // darker tip
             }
         }
@@ -1098,11 +1164,49 @@ function drawSmashedSnowman(cx, base) {
     rect(cx + 17, base - 2, 2, 1, '#b01e1e')
 }
 
+// A tiny 5-pixel-tall font for the sign. '#' = a pixel. Letters can have different widths.
+const MINI_FONT = {
+    F: ['###', '#..', '##.', '#..', '#..'],
+    I: ['###', '.#.', '.#.', '.#.', '###'],
+    N: ['#..#', '##.#', '#.##', '#..#', '#..#'],
+    S: ['###', '#..', '###', '..#', '###'],
+    H: ['#.#', '#.#', '###', '#.#', '#.#'],
+}
+function drawMiniText(text, x, y, color) {
+    for (const ch of text) {
+        const glyph = MINI_FONT[ch]
+        glyph.forEach((row, r) => {
+            for (let c = 0; c < row.length; c++) if (row[c] === '#') rect(x + c, y + r, 1, 1, color)
+        })
+        x += glyph[0].length + 1
+    }
+}
+
+// A small wooden signpost in front of the cabin
+function drawFinishSign(cx, base) {
+    const w = 30, h = 11, top = base - 24
+    rect(cx - 1, top + h, 3, 24 - h, '#5a361c')                     // post
+    rect(cx + 1, top + h, 1, 24 - h, '#3e2412')
+    rect(cx - 16, top - 1, w + 2, h + 2, '#3a2210')                 // board
+    rect(cx - 15, top, w, h, '#a0744b')
+    rect(cx - 15, top, w, 1, '#c49361')
+    rect(cx - 15, top + h - 1, w, 1, '#7a5536')
+    rect(cx - 13, top + 2, 1, 1, '#3a2210')                         // nails
+    rect(cx + 13, top + 2, 1, 1, '#3a2210')
+    drawMiniText('FINISH', cx - 12, top + 3, '#2a1a12')
+    rect(cx - 16, top - 2, w + 2, 2, '#f4f8fc')                      // snow on top
+    rect(cx - 12, top - 3, 6, 1, '#f4f8fc')
+    rect(cx + 4, top - 3, 8, 1, '#f4f8fc')
+    rect(cx - 17, top - 1, 1, 2, lightColor(0, 30))                  // a blinking light on each corner
+    rect(cx + 16, top - 1, 1, 2, lightColor(1, 30))
+}
+
 function drawDecorations() {
     DECORATIONS.forEach(d => {
         const x = P(d.x - scrollOffset)
         if (x < -30 || x > buffer.width + 30) return
-        drawSprite(CANDY_CANE, CANDY_COLORS, x, GROUND_PX - CANDY_CANE.length + 2)
+        if (d.type === 'sign') drawFinishSign(x, GROUND_PX + 1)
+        else drawSprite(CANDY_CANE, CANDY_COLORS, x, GROUND_PX - CANDY_CANE.length + 2)
     })
     snowmen.forEach(s => {
         const x = P(s.x - scrollOffset)
@@ -1207,23 +1311,23 @@ function roofY(g, px) {
 // Santa peeking out of the chimney. A little timeline: rise (20 frames), look left and
 // right (150 frames), sink (20 frames). Anything below the chimney's top is clipped away,
 // so he really looks like he's coming out of it.
-const santaPeek = { start: 240, length: 190 }
+const santaPeek = { start: 150, length: 190 }
 
 function drawChimneySanta(cx, chTop) {
     const t = frame - santaPeek.start
     if (t < 0) return
     if (t > santaPeek.length) {
-        santaPeek.start = frame + 400 + Math.floor(Math.random() * 500)  // next peek in 7–15 seconds
+        santaPeek.start = frame + 180 + Math.floor(Math.random() * 240)  // next peek in 3–7 seconds
         return
     }
     const rise = Math.min(1, t / 20, (santaPeek.length - t) / 20)          // 0 → 1 → 0
-    const shown = Math.round(rise * 10)                                       // rows above the chimney
+    const shown = Math.round(rise * 13)                                       // rows above the chimney
     const lookLeft = Math.floor(t / 50) % 2 === 1
     ctx.save()
     ctx.beginPath()
     ctx.rect(0, 0, buffer.width, chTop + 1)   // only draw above the chimney's opening
     ctx.clip()
-    drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 6, chTop - shown, lookLeft)
+    drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, lookLeft)
     ctx.restore()
 }
 
@@ -1266,7 +1370,11 @@ function drawCabinBack() {
     rect(chX - 2, chTop, CH_W + 4, 1, '#a09ca6')
     disc(chX, chTop - 1, 3, '#f4f8fc', '#d6e6f4')               // snow heaped on the corners
     disc(chX + CH_W - 1, chTop - 1, 3, '#f4f8fc', '#d6e6f4')
-    for (let i = 0; i < CH_W + 4; i += 3) rect(chX - 2 + i, chTop + 3, 1, 1 + Math.floor(hash(i * 5) * 3), '#cfe6fa') // icicles
+    for (let i = 1; i < CH_W + 3; i += 5) {                          // icicles
+        const len = 2 + Math.floor(hash(i * 5) * 3)
+        rect(chX - 2 + i, chTop + 3, 2, 1, '#cfe6fa')
+        rect(chX - 2 + i, chTop + 3, 1, len, '#cfe6fa')
+    }
 
     for (let i = 0; i < 5; i++) {
         const t = (frame * 0.3 + i * 20) % 100
@@ -1390,8 +1498,10 @@ function drawCabinShell() {
         rect(winX + 3, winY + wh - 2, 1, 1, '#e02b2b')           // berries
         rect(winX + 9, winY + wh - 3, 1, 1, '#e02b2b')
         rect(winX - 3, winY + wh - 4, ww + 6, 1, 'rgba(244, 248, 252, 0.9)') // snow on the boughs
-        for (let i = 0; i < ww + 4; i += 2) {                     // icicles under the flower box
-            if (hash(wx * 31 + i) < 0.6) rect(winX - 2 + i, winY + wh + 4, 1, 1 + Math.floor(hash(wx + i * 7) * 3), '#cfe6fa')
+        for (let i = 1; i < ww + 3; i += 4) {                     // icicles under the flower box
+            const len = 2 + Math.floor(hash(wx + i * 7) * 3)
+            rect(winX - 2 + i, winY + wh + 4, 2, 1, '#cfe6fa')
+            rect(winX - 2 + i, winY + wh + 4, 1, len, '#cfe6fa')
         }
     })
 
@@ -1427,10 +1537,12 @@ function drawCabinShell() {
         rect(px, top, 1, snow, px < apexX ? '#f4f8fc' : '#d6e6f4')
         rect(px, top - 1, 1, 1, SNOW_TILE.outline)
         rect(px, top, 1, 1, '#ffffff')
-        if (t > 0.15 && mod(rel, 6) !== 3 && hash(rel * 7 + 1) < 0.6) {  // icicles all along the eaves
-            const len = 1 + Math.floor(hash(rel * 13 + 3) * (2 + t * 5))   // longer towards the ends
+        if (t > 0.15 && mod(rel, 6) === 0 && hash(rel * 7 + 1) < 0.85) {  // big icicles along the eaves
+            const len = 3 + Math.floor(hash(rel * 13 + 3) * (3 + t * 6))   // longer towards the ends
+            rect(px, yb + scallop, 2, Math.ceil(len / 2), '#cfe6fa')
             rect(px, yb + scallop, 1, len, '#cfe6fa')
-            rect(px, yb + scallop, 1, 1, '#ffffff')
+            rect(px, yb + scallop, 2, 1, '#ffffff')
+            rect(px, yb + scallop + len - 1, 1, 1, '#a9c8e6')
         }
         if (mod(rel, 6) === 3) rect(px, yb + 1, 2, 2, lightColor(Math.floor(rel / 6)))   // lights
     }
@@ -1513,7 +1625,6 @@ class Player {
         this.entering = false // true once he steps into the cabin doorway
         this.slipping = false // true while falling into a smashed snowman
         this.stunT = 0        // > 0 while lying in the snow / getting up (counts frames)
-        this.caption = null   // speech bubble: { text, until }
     }
 
     draw() {
@@ -1529,8 +1640,10 @@ class Player {
                 drawSprite(ELF_SIT, ELF_COLORS, x, y - 2, this.facingLeft)
                 rect(x + 2, y + 2, 3, 1, '#f4f8fc')  // snow still on his hat
             } else {
-                const shake = Math.floor(t / 3) % 2 ? 1 : -1  // shaking the snow off
-                drawSprite(ELF_STAND, ELF_COLORS, x + shake, y - ELF_HAT_ROWS, t % 12 < 6)
+                // Back on his feet, patting the snow off his hat (hand on the brim, then on top)
+                drawSprite(ELF_BRUSH[Math.floor(t / 8) % 2], ELF_COLORS, x, y - ELF_HAT_ROWS, this.facingLeft)
+                const left = Math.max(0, Math.floor((STUN_LENGTH - t) / 14))   // snow still on the hat
+                for (let i = 0; i < left; i++) rect(x + 4 + i * 2, y - ELF_HAT_ROWS + 1 + (i % 2), 2, 1, '#f4f8fc')
             }
             return
         }
@@ -1554,27 +1667,6 @@ class Player {
             this.canJump = false
         }
     }
-}
-
-// A speech bubble above the elf, pixel style: white box, dark outline, a little tail.
-function drawCaption() {
-    if (!player.caption || frame > player.caption.until) return
-    const text = player.caption.text
-    const w = text.length * 8 + 6, h = 12
-    const cx = P(player.position.x) + 7
-    const bx = cx - Math.floor(w / 2), by = P(player.position.y) - 26
-    rect(bx - 1, by - 1, w + 2, h + 2, '#1b1b1b')
-    rect(bx, by, w, h, '#ffffff')
-    rect(cx - 2, by + h, 5, 1, '#ffffff')           // tail pointing down at the elf
-    rect(cx - 1, by + h + 1, 3, 1, '#ffffff')
-    rect(cx, by + h + 2, 1, 1, '#ffffff')
-    rect(cx - 3, by + h, 1, 1, '#1b1b1b')
-    rect(cx + 3, by + h, 1, 1, '#1b1b1b')
-    ctx.fillStyle = '#c62828'
-    ctx.font = '8px "Press Start 2P", monospace'
-    ctx.textAlign = 'left'
-    ctx.textBaseline = 'top'
-    ctx.fillText(text, bx + 3, by + 2)
 }
 
 // A tiny sound effect made with the Web Audio API (no sound files needed): a squeaky
@@ -1799,7 +1891,6 @@ function animate() {
                 drawCabinShell()
                 drawCabinLeaf()
             }
-            drawCaption()
         }
     }
     if (gameState === 'playing') drawHUD()
@@ -1836,11 +1927,10 @@ function updatePlayer() {
     if (player.stunT > 0) {
         // Lying in the snow, sitting up, brushing off: no control until he's back on his feet
         player.stunT++
-        if (player.stunT === 80) player.caption = { text: 'BRRR...', until: frame + 55 }
-        if (player.stunT >= 80 && player.stunT % 4 === 0) {          // snow falling off him
+        if (player.stunT >= 80 && player.stunT % 4 === 0) {          // snow falling off his hat
             effects.push({
-                x: P(player.position.x + scrollOffset) + Math.floor(Math.random() * 15),
-                y: P(player.position.y) + Math.floor(Math.random() * 10),
+                x: P(player.position.x + scrollOffset) + 3 + Math.floor(Math.random() * 10),
+                y: P(player.position.y) - ELF_HAT_ROWS + Math.floor(Math.random() * 4),
                 vx: (Math.random() - 0.5), vy: -0.4, life: 24, gravity: 0.08, color: '#f4f8fc'
             })
         }
@@ -1904,7 +1994,6 @@ function updatePlayer() {
             && playerWorldX + player.width > s.x - SNOWMAN_HALF_WIDTH && playerWorldX < s.x + SNOWMAN_HALF_WIDTH) {
             s.smashed = true
             player.slipping = true
-            player.caption = { text: FALL_CAPTIONS[Math.floor(Math.random() * FALL_CAPTIONS.length)], until: frame + 75 }
             playFallSound()
             snowBurst(P(s.x), P(top) + 8)
         }
