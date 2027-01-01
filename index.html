@@ -15,15 +15,33 @@
     #buttons {
         display: none;
     }
+    /* Phones: a bar of pixel-art buttons under the game. It starts tucked below the
+       screen; the game code slides it up (translate) when you press Start. */
     @media (pointer:coarse) {
      #buttons {
         position:fixed;
         display: flex;
         gap:1.5vw;
-        translate: -50% 0%;
+        translate: -50% 105%;
         height: 26.666vw;
         left:50%;
         bottom:0%;
+     }
+     #buttons button {
+        width: 26.666vw;
+        height: 26.666vw;
+        padding: 0;
+        border: none;
+        background: none;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+     }
+     #buttons canvas {
+        width: 100%;
+        height: 100%;
+        image-rendering: pixelated;
      }
     }
     button {
@@ -157,7 +175,7 @@
     <canvas id="menu-art" class="menu-art" width="112" height="26" aria-hidden="true"></canvas>
     <p>Help the elf through the snowy woods, grab the spinning presents, and get home to the cabin.</p>
     <p class="sub">A / D to move, W to jump, E to cut, M to mute</p>
-    <p class="sub" style="opacity:.5;font-size:8px">build 28 · steady camera</p>
+    <p class="sub" style="opacity:.5;font-size:8px">build 29 · pixel touch controls</p>
     <button id="start-button">Start</button>
 </div>
 
@@ -179,4 +197,4 @@
     <button id="right">-&gt;</button>
 </div>
 
-<script src = "index.js?v=28"> </script>
+<script src = "index.js?v=29"> </script>

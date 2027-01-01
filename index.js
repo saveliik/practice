@@ -18,13 +18,40 @@ const WORLD_HEIGHT = 600
 const PIXEL = 2                            // world units per pixel (600 / 2 = 300 pixels tall)
 let scale = 1
 
-function resize() {
-    const buttonsHeight = document.getElementById("buttons").getBoundingClientRect().height
-    canvas.width = innerWidth
-    canvas.height = innerHeight - buttonsHeight
+// On phones the touch buttons live in a bar under the game. In the menu the bar is tucked
+// away below the screen and the game fills the whole screen; when you press Start it slides
+// up (controlsShown goes 0 → 1) and the game view shrinks to make room, at the same pace.
+// offsetHeight is the bar's real height (it ignores the slide), and it's 0 on desktop,
+// where the bar is hidden, so nothing changes there.
+const buttonBar = document.getElementById('buttons')
+let controlsShown = 0            // 0 = hidden below the screen, 1 = fully up
+let controlsTarget = 0
+const CONTROLS_SLIDE_FRAMES = 50
+
+function layoutGame() {
+    const e = controlsShown * controlsShown * (3 - 2 * controlsShown)   // smoothstep: eases in and out
+    const buttonsHeight = Math.round(buttonBar.offsetHeight * e)
+    buttonBar.style.translate = `-50% ${(1 - e) * 105}%`
+    if (canvas.width !== innerWidth || canvas.height !== innerHeight - buttonsHeight) {
+        canvas.width = innerWidth
+        canvas.height = innerHeight - buttonsHeight
+    }
     scale = canvas.height / WORLD_HEIGHT
     buffer.width = Math.ceil(canvas.width / scale / PIXEL)
     buffer.height = WORLD_HEIGHT / PIXEL
+}
+
+function updateControlsSlide() {
+    if (controlsShown === controlsTarget) return
+    const step = 1 / CONTROLS_SLIDE_FRAMES
+    controlsShown = controlsTarget > controlsShown
+        ? Math.min(controlsTarget, controlsShown + step)
+        : Math.max(controlsTarget, controlsShown - step)
+    layoutGame()
+}
+
+function resize() {
+    layoutGame()
     document.querySelectorAll('.hanging-lights').forEach(lights => {
         lights.width = Math.ceil(innerWidth / 4)
     })
@@ -2708,12 +2735,14 @@ function startGame() {
     keys.right.pressed = false
     startTime = performance.now()
     gameState = 'playing'
+    controlsTarget = 1                 // slide the touch buttons up
     menuScreen.classList.add('hidden')
     finishScreen.classList.add('hidden')
 }
 
 function finishGame() {
     gameState = 'finished'
+    controlsTarget = 0                 // tuck the touch buttons away again
     playFinishSound()
     const seconds = ((performance.now() - startTime) / 1000).toFixed(1)
     finishTime.textContent = `Time: ${seconds}s`
@@ -2848,6 +2877,7 @@ function drawLitTitle(canvas, lines) {
 function animate() {
     requestAnimationFrame(animate)
     frame++
+    updateControlsSlide()
     ctx.imageSmoothingEnabled = false      // rotated pictures (axe, falling tree) stay crisp pixels
 
     // 1. Draw the scene into the small pixel buffer, back to front
@@ -3100,16 +3130,68 @@ const rightButton = document.getElementById('right')
 
 const buttons = [leftButton, upButton, rightButton]
 
-buttons.forEach(button => {
-    button.style.width = '26.666vw'
-    button.style.height = '26.666vw'
-    button.style.fontSize = '40px'
-    button.style.opacity = '0.7'
-    button.style.borderRadius = '15px'
-    button.style.border = '2px solid black'
-    button.style.touchAction = 'none'
-    button.style.userSelect = 'none'
-    button.style.webkitUserSelect = 'none'
+// Each touch button is a little pixel-art picture: a red Christmas button with a snow cap,
+// a sprig of holly and a white arrow. It's drawn with the game's own helpers (renderTo,
+// rect, drawSprite) into a 26 × 26 canvas that CSS scales up with crisp pixels, so it
+// matches the rest of the game. Pressing it redraws it pushed down.
+const ARROW_RIGHT = [
+    'kkkk.....',
+    'kWWkk....',
+    'kkWWkk...',
+    '.kkWWkk..',
+    '..kkWWk..',
+    '.kkWWkk..',
+    'kkWWkk...',
+    'kWWkk....',
+    'kkkk.....',
+].map(r => r.replace(/k/g, 'k'))
+const ARROW_UP = rotateLeft(ARROW_RIGHT)
+const ARROWS = { left: ARROW_RIGHT.map(r => [...r].reverse().join('')), right: ARROW_RIGHT, up: ARROW_UP }
+const ARROW_COLORS = { k: '#1b1b1b', W: '#f4f4f4' }
+
+function drawControlButton(canvas, dir, pressed) {
+    renderTo(canvas, () => {
+        ctx.clearRect(0, 0, 26, 26)
+        const down = pressed ? 2 : 0                     // pressed: the face sinks onto its base
+        // the dark base (the button's "depth")
+        rect(2, 6, 22, 19, '#1b1b1b'); rect(1, 7, 24, 17, '#1b1b1b')
+        rect(3, 21, 20, 3, '#7a1414')
+        // the red face with rounded corners, a highlight on top and shade at the bottom
+        const top = 5 + down, h = 16
+        rect(2, top, 22, h, '#1b1b1b'); rect(1, top + 1, 24, h - 2, '#1b1b1b')
+        rect(3, top + 1, 20, h - 2, pressed ? '#b02323' : '#c62828'); rect(2, top + 2, 22, h - 4, pressed ? '#b02323' : '#c62828')
+        rect(3, top + 1, 20, 1, pressed ? '#c62828' : '#e53935')
+        rect(3, top + h - 3, 20, 2, pressed ? '#961c1c' : '#a32020')
+        // a lumpy snow cap along the top, with a few drips
+        for (let x = 2; x < 24; x++) {
+            const lump = 2 + Math.round(hash(x * 13 + 7) * 1.4)
+            rect(x, top - 1, 1, lump, '#f4f8fc')
+            rect(x, top - 1 + lump, 1, 1, '#b9cfe6')
+            if (hash(x * 31) > 0.82 && x > 3 && x < 22) rect(x, top + lump, 1, 2, '#dfeaf6')
+        }
+        rect(3, top - 2, 7, 1, '#f4f8fc'); rect(14, top - 2, 6, 1, '#f4f8fc')
+        // holly on the snow, top left: two leaves and three berries
+        rect(3, top - 2, 4, 2, '#2e7d32'); rect(4, top - 3, 2, 1, '#2e7d32'); rect(4, top - 1, 3, 1, '#1b5e20')
+        rect(7, top - 1, 4, 2, '#2e7d32'); rect(8, top - 2, 2, 1, '#43a047'); rect(8, top, 3, 1, '#1b5e20')
+        rect(6, top - 2, 1, 1, '#e53935'); rect(7, top - 3, 1, 1, '#e53935'); rect(6, top - 3, 1, 1, '#ff6f61')
+        // the arrow, centred on the face
+        drawSprite(ARROWS[dir], ARROW_COLORS, 9 - (dir === 'up' ? 0 : 0) + (dir === 'left' ? -1 : 0) + (dir === 'right' ? 1 : 0), top + 4)
+    })
+}
+
+;[[leftButton, 'left'], [upButton, 'up'], [rightButton, 'right']].forEach(([button, dir]) => {
+    button.textContent = ''
+    const art = document.createElement('canvas')
+    art.width = 26
+    art.height = 26
+    button.appendChild(art)
+    button.setAttribute('aria-label', dir === 'up' ? 'Jump' : 'Move ' + dir)
+    drawControlButton(art, dir, false)
+    const press = on => () => drawControlButton(art, dir, on)
+    button.addEventListener('pointerdown', press(true))
+    button.addEventListener('pointerup', press(false))
+    button.addEventListener('pointercancel', press(false))
+    button.addEventListener('pointerleave', press(false))
 })
 
 leftButton.addEventListener('pointerdown', (event) => {
