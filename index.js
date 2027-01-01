@@ -274,129 +274,74 @@ const TILE = TILE_UNITS / PIXEL            // 8 pixels
 const GROUND_TOP = 560
 const GROUND_PX = P(GROUND_TOP)
 
-// The level, in 17 sections (noted in the comments). Rules that keep every jump possible:
-// pits at most 96 wide (wider ones get stepping stones), platforms reachable from the
-// ground at most 80 high, and each climb from one platform to the next at most 64 higher.
-const GROUND = [
-    { x: 0,     width: 896 },   // 1. warm-up
-    { x: 992,   width: 704 },   // 2. staircase            (after a 96 pit)
-    { x: 1904,  width: 496 },   // 3. narrow platforms     (after a 208 pit with a stepping stone)
-    { x: 2496,  width: 704 },   // 4. hops                 (after a 96 pit)
-    { x: 3296,  width: 608 },   // 5. high ledge           (after a 96 pit)
-    { x: 4112,  width: 512 },   // 6. second staircase     (after a 208 pit with a stepping stone)
-    { x: 4720,  width: 416 },   // 7. long platform        (after a 96 pit)
-    { x: 5440,  width: 640 },   // 8. ups and downs        (after a 304 pit with two stepping stones)
-    { x: 6176,  width: 592 },   // 9. high hop             (after a 96 pit)
-    { x: 6848,  width: 640 },   // 10. zig-zag             (after an 80 pit)
-    { x: 7584,  width: 512 },   // 11. step up and over    (after a 96 pit)
-    { x: 8192,  width: 384 },   // 12. snowman clearing    (after a 96 pit)
-    { x: 8912,  width: 576 },   // 13. the tower           (after a 336 pit with two stepping stones)
-    { x: 9568,  width: 640 },   // 14. long walk           (after an 80 pit)
-    { x: 10304, width: 448 },   // 15. little steps        (after a 96 pit)
-    { x: 10960, width: 640 },   // 16. big climb           (after a 208 pit with a stepping stone)
-    { x: 11696, width: 496 },   // 17. last hops           (after a 96 pit)
-    { x: 12288, width: 1040 },  // 18. home stretch and the cabin (after a 96 pit)
+// =====================================================================
+//  THE LEVEL: built fresh at random
+//  The level is put together from SECTIONS. Each section is a pit (with any stepping
+//  stones and presents in it) followed by a piece of ground (with its platforms,
+//  presents and candy canes), all measured from the section's own start. Every section
+//  follows the rules that keep each jump possible: pits at most 96 wide (wider ones
+//  have stepping stones), platforms reachable from the ground at most 80 high, and each
+//  climb from one platform to the next at most 64. Because every section is fine on its
+//  own, they can be shuffled into any order and the level still works.
+//
+//  generateLevel() runs when the page loads and on "Play again": the first section
+//  (where you land on the snowman) and the last one (the cabin) stay put, the ones in
+//  between are shuffled, plain pits get a random width, snowmen are placed at random,
+//  and 1–2 "chop" sections are slipped in. Falling into a pit restarts the SAME map.
+// =====================================================================
+const START_SECTION =
+{ pit: 0, ground: 896, platforms: [{ x: 400, height: 64, width: 160 }, { x: 624, height: 128, width: 160 }], presents: [{ x: 250, height: 40 }, { x: 470, height: 130 }, { x: 690, height: 200 }], canes: [860] }
+
+const MIDDLE_SECTIONS = [
+    { pit: 96, ground: 704, pitPresents: [{ x: 34, height: 70 }], platforms: [{ x: 112, height: 64, width: 128 }, { x: 272, height: 128, width: 128 }, { x: 432, height: 192, width: 144 }], presents: [{ x: 488, height: 240 }], canes: [658] },
+    { pit: 208, ground: 496, stones: [{ x: 80, height: 32, width: 64 }], pitPresents: [{ x: 94, height: 90 }], platforms: [{ x: 128, height: 80, width: 80 }, { x: 272, height: 144, width: 64 }], presents: [{ x: 286, height: 215 }] },
+    { pit: 96, ground: 704, pitPresents: [{ x: 35, height: 70 }], platforms: [{ x: 192, height: 80, width: 144 }, { x: 384, height: 64, width: 96 }, { x: 544, height: 128, width: 96 }], presents: [{ x: 244, height: 170 }, { x: 424, height: 100 }, { x: 574, height: 200 }], canes: [654] },
+    { pit: 96, ground: 608, pitPresents: [{ x: 36, height: 70 }], platforms: [{ x: 128, height: 80, width: 128 }, { x: 320, height: 144, width: 112 }, { x: 480, height: 80, width: 96 }], presents: [{ x: 354, height: 220 }], canes: [564] },
+    { pit: 208, ground: 512, stones: [{ x: 80, height: 32, width: 64 }], pitPresents: [{ x: 96, height: 90 }], platforms: [{ x: 112, height: 64, width: 80 }, { x: 256, height: 128, width: 80 }, { x: 400, height: 192, width: 96 }], presents: [{ x: 428, height: 250 }], canes: [308] },
+    { pit: 96, ground: 416, pitPresents: [{ x: 36, height: 70 }], platforms: [{ x: 96, height: 80, width: 160 }] },
+    { pit: 304, ground: 640, stones: [{ x: 80, height: 48, width: 64 }, { x: 208, height: 32, width: 48 }], pitPresents: [{ x: 94, height: 100 }], platforms: [{ x: 128, height: 64, width: 128 }, { x: 320, height: 128, width: 96 }, { x: 480, height: 64, width: 64 }], presents: [{ x: 350, height: 180 }], canes: [60] },
+    { pit: 96, ground: 592, pitPresents: [{ x: 36, height: 70 }], platforms: [{ x: 96, height: 80, width: 96 }, { x: 256, height: 144, width: 80 }, { x: 400, height: 80, width: 112 }], presents: [{ x: 274, height: 220 }], canes: [524] },
+    { pit: 80, ground: 640, pitPresents: [{ x: 28, height: 70 }], platforms: [{ x: 112, height: 80, width: 128 }, { x: 320, height: 64, width: 96 }, { x: 480, height: 128, width: 96 }], presents: [{ x: 502, height: 200 }], canes: [602] },
+    { pit: 96, ground: 512, platforms: [{ x: 96, height: 64, width: 96 }, { x: 256, height: 128, width: 80 }, { x: 400, height: 64, width: 64 }], presents: [{ x: 116, height: 100 }, { x: 286, height: 180 }] },
+    { pit: 96, ground: 384, pitPresents: [{ x: 36, height: 70 }], canes: [258] },
+    { pit: 336, ground: 576, stones: [{ x: 80, height: 48, width: 48 }, { x: 192, height: 64, width: 48 }], pitPresents: [{ x: 28, height: 70 }, { x: 144, height: 80 }], platforms: [{ x: 96, height: 64, width: 80 }, { x: 224, height: 128, width: 80 }, { x: 352, height: 192, width: 80 }, { x: 480, height: 128, width: 64 }], presents: [{ x: 368, height: 260 }] },
+    { pit: 80, ground: 640, pitPresents: [{ x: 32, height: 70 }], platforms: [{ x: 192, height: 80, width: 128 }, { x: 400, height: 64, width: 96 }], presents: [{ x: 222, height: 150 }, { x: 532, height: 40 }] },
+    { pit: 96, ground: 448, platforms: [{ x: 96, height: 64, width: 64 }, { x: 224, height: 128, width: 64 }, { x: 352, height: 64, width: 64 }], presents: [{ x: 236, height: 200 }], canes: [46] },
+    { pit: 208, ground: 640, stones: [{ x: 80, height: 32, width: 64 }], pitPresents: [{ x: 128, height: 90 }], platforms: [{ x: 96, height: 80, width: 160 }, { x: 320, height: 144, width: 96 }, { x: 480, height: 80, width: 96 }], presents: [{ x: 140, height: 140 }, { x: 340, height: 220 }] },
+    { pit: 96, ground: 496, pitPresents: [{ x: 40, height: 70 }], platforms: [{ x: 96, height: 64, width: 96 }, { x: 256, height: 128, width: 80 }], presents: [{ x: 284, height: 200 }], canes: [404] },
 ]
 
-const PLATFORMS = [
-    { x: 400,  height: 64,  width: 160 },
-    { x: 624,  height: 128, width: 160 },
-    { x: 1104, height: 64,  width: 128 },
-    { x: 1264, height: 128, width: 128 },
-    { x: 1424, height: 192, width: 144 },
-    { x: 1776, height: 32,  width: 64 },   // stepping stone
-    { x: 2032, height: 80,  width: 80 },
-    { x: 2176, height: 144, width: 64 },
-    { x: 2688, height: 80,  width: 144 },
-    { x: 2880, height: 64,  width: 96 },
-    { x: 3040, height: 128, width: 96 },
-    { x: 3424, height: 80,  width: 128 },
-    { x: 3616, height: 144, width: 112 },
-    { x: 3776, height: 80,  width: 96 },
-    { x: 3984, height: 32,  width: 64 },   // stepping stone
-    { x: 4224, height: 64,  width: 80 },
-    { x: 4368, height: 128, width: 80 },
-    { x: 4512, height: 192, width: 96 },
-    { x: 4816, height: 80,  width: 160 },
-    { x: 5216, height: 48,  width: 64 },   // stepping stones over the long pit
-    { x: 5344, height: 32,  width: 48 },
-    { x: 5568, height: 64,  width: 128 },
-    { x: 5760, height: 128, width: 96 },
-    { x: 5920, height: 64,  width: 64 },
-    { x: 6272, height: 80,  width: 96 },
-    { x: 6432, height: 144, width: 80 },
-    { x: 6576, height: 80,  width: 112 },
-    { x: 6960, height: 80,  width: 128 },
-    { x: 7168, height: 64,  width: 96 },
-    { x: 7328, height: 128, width: 96 },
-    { x: 7680, height: 64,  width: 96 },   // 11.
-    { x: 7840, height: 128, width: 80 },
-    { x: 7984, height: 64,  width: 64 },
-    { x: 8656, height: 48,  width: 48 },   // stepping stones over the 336 pit
-    { x: 8768, height: 64,  width: 48 },
-    { x: 9008, height: 64,  width: 80 },   // 13. the tower
-    { x: 9136, height: 128, width: 80 },
-    { x: 9264, height: 192, width: 80 },
-    { x: 9392, height: 128, width: 64 },
-    { x: 9760, height: 80,  width: 128 },  // 14.
-    { x: 9968, height: 64,  width: 96 },
-    { x: 10400, height: 64,  width: 64 },  // 15.
-    { x: 10528, height: 128, width: 64 },
-    { x: 10656, height: 64,  width: 64 },
-    { x: 10832, height: 32,  width: 64 },  // stepping stone
-    { x: 11056, height: 80,  width: 160 }, // 16.
-    { x: 11280, height: 144, width: 96 },
-    { x: 11440, height: 80,  width: 96 },
-    { x: 11792, height: 64,  width: 96 },  // 17.
-    { x: 11952, height: 128, width: 80 },
-    { x: 12416, height: 80,  width: 144 }, // 18.
-    { x: 12640, height: 64,  width: 96 },
-]
+const HOME_SECTION =
+{ pit: 96, ground: 1040, pitPresents: [{ x: 28, height: 70 }], platforms: [{ x: 128, height: 80, width: 144 }, { x: 352, height: 64, width: 96 }], presents: [{ x: 176, height: 150 }, { x: 416, height: 40 }] }
+const HOME_SIGN_X = 628      // where the FINISH sign and the cabin sit on the home ground
+const HOME_CABIN_X = 672
 
-// Presents to collect: { x, height }. A present above the ground or a platform
-// drops down to rest on it (see restingHeight). Presents over pits keep their height.
-const PRESENTS = [
-    { x: 250,  height: 40 },
-    { x: 470,  height: 130 },
-    { x: 690,  height: 200 },
-    { x: 930,  height: 70 },    // over a pit
-    { x: 1480, height: 240 },
-    { x: 1790, height: 90 },
-    { x: 2190, height: 215 },
-    { x: 2435, height: 70 },    // over a pit
-    { x: 2740, height: 170 },
-    { x: 2920, height: 100 },
-    { x: 3070, height: 200 },
-    { x: 3236, height: 70 },    // over a pit
-    { x: 3650, height: 220 },
-    { x: 4000, height: 90 },
-    { x: 4540, height: 250 },
-    { x: 4660, height: 70 },    // over a pit
-    { x: 5230, height: 100 },
-    { x: 5790, height: 180 },
-    { x: 6116, height: 70 },    // over a pit
-    { x: 6450, height: 220 },
-    { x: 6796, height: 70 },    // over a pit
-    { x: 7350, height: 200 },
-    { x: 7700, height: 100 },
-    { x: 7870, height: 180 },
-    { x: 8132, height: 70 },    // over a pit
-    { x: 8604, height: 70 },    // over a pit
-    { x: 8720, height: 80 },    // between the stepping stones
-    { x: 9280, height: 260 },   // top of the tower
-    { x: 9520, height: 70 },    // over a pit
-    { x: 9790, height: 150 },
-    { x: 10100, height: 40 },
-    { x: 10540, height: 200 },
-    { x: 10880, height: 90 },
-    { x: 11100, height: 140 },
-    { x: 11300, height: 220 },
-    { x: 11640, height: 70 },   // over a pit
-    { x: 11980, height: 200 },
-    { x: 12220, height: 70 },   // over a pit
-    { x: 12464, height: 150 },
-    { x: 12704, height: 40 },
+// Chop sections: ground with an axe to pick up and a tree at the far end, then a long pit
+// too wide to jump. Cut the tree down and it falls across as a bridge; small "helper"
+// platforms past its tip take you the rest of the way, then there's ground to land on.
+const CHOP_TREE_HEIGHT = 76                              // pixels; lying down it spans ~144 world units
+const BRIDGE_LENGTH = (CHOP_TREE_HEIGHT - 4) * PIXEL
+const CHOP_SECTIONS = [
+    { ground: 512, platforms: [{ x: 96, height: 64, width: 96 }], axeX: 240,
+      chopPit: 320, helpers: [{ x: 200, height: 32, width: 64 }], landing: 384 },
+    { ground: 480, platforms: [{ x: 64, height: 80, width: 128 }], axeX: 300,
+      chopPit: 400, helpers: [{ x: 200, height: 32, width: 48 }, { x: 312, height: 48, width: 48 }], landing: 416 },
 ]
+const PLAIN_PIT_WIDTHS = [64, 80, 96]
+const PRESENT_COUNT = 40
+
+// These are filled in by generateLevel()
+let GROUND = [], PLATFORMS = [], PRESENTS = [], DECORATIONS = [], SNOWMEN = []
+let CHOP_SITES = [], AXES = [], PITS = [], LEVEL_END = 0
+
+const pick = list => list[Math.floor(Math.random() * list.length)]
+function shuffle(list) {                                 // Fisher–Yates shuffle
+    for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[list[i], list[j]] = [list[j], list[i]]
+    }
+    return list
+}
 const PRESENT_SIZE = 24 // the box part, in world units (12 pixels)
 const PRESENT_HOVER = 4 // pixels of air under a present, so its bob never dips into the surface
 
@@ -410,42 +355,105 @@ function restingHeight(p) {
     return Math.max(...surfaces.map(s => s.height))
 }
 
-// Ground decorations: { type, x }
-const DECORATIONS = [
-    { type: 'cane', x: 860 },
-    { type: 'cane', x: 1650 },
-    { type: 'cane', x: 3150 },
-    { type: 'cane', x: 3860 },
-    { type: 'cane', x: 4420 },
-    { type: 'cane', x: 5500 },
-    { type: 'cane', x: 6700 },
-    { type: 'cane', x: 7450 },
-    { type: 'cane', x: 8450 },
-    { type: 'cane', x: 10350 },
-    { type: 'cane', x: 12100 },
-    { type: 'sign', x: 12916 },  // the FINISH signpost in front of the cabin
-]
-
-// Snowmen (x = the middle of the snowman). The first one stands right under the spot
-// where the elf drops in, so he lands on it and smashes it. Land on any of them from above to smash it.
-const SNOWMEN = [115, 1040, 2300, 2560, 3340, 4160, 5000, 6030, 7120, 8300, 9700, 11000, 12804].map(x => ({ x }))
+// Snowmen are placed by generateLevel(). The first one stands right under the spot where
+// the elf drops in, so he lands on it and smashes it. Land on any of them from above to smash it.
 const SNOWMAN_HEIGHT = 80      // world units from the ground to the top of the head
 const SNOWMAN_HALF_WIDTH = 18
 
 // The finish: an alpine-style chalet. You finish by walking in through its door
 // until you're hidden behind the wall. Cabin measurements are in pixels, relative to its left wall.
-const CABIN = { x: 12960, wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
-const DOOR = {                                   // the doorway in world units
-    x: CABIN.x + CABIN.doorX * PIXEL,
+const CABIN = { x: 0,       wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
+const DOOR = {                                   // the doorway in world units (x is set by generateLevel)
+    x: 0,
     width: CABIN.doorWidth * PIXEL
 }
 
-const LEVEL_END = GROUND[GROUND.length - 1].x + GROUND[GROUND.length - 1].width
 
-const PITS = GROUND.slice(1).map((g, i) => {
-    const before = GROUND[i]
-    return { x: before.x + before.width, width: g.x - (before.x + before.width) }
-})
+function generateLevel() {
+    GROUND = []; PLATFORMS = []; PRESENTS = []; DECORATIONS = []; CHOP_SITES = []; AXES = []
+    SNOWMEN = [{ x: 115 }]                             // the one you land on at the start always stays
+    let x = 0
+
+    // Lays one section down at the current x and moves x past it
+    function addSection(s, pitWidth) {
+        const pitStart = x
+        ;(s.stones || []).forEach(p => PLATFORMS.push({ x: pitStart + p.x, height: p.height, width: p.width }))
+        ;(s.pitPresents || []).forEach(p => PRESENTS.push({
+            x: s.stones ? pitStart + p.x : pitStart + Math.round(pitWidth / 2) - 12,   // plain pits: centred
+            height: p.height
+        }))
+        x += pitWidth
+        const g = { x, width: s.ground }
+        GROUND.push(g)
+        ;(s.platforms || []).forEach(p => PLATFORMS.push({ x: g.x + p.x, height: p.height, width: p.width }))
+        ;(s.presents || []).forEach(p => PRESENTS.push({ x: g.x + p.x, height: p.height }))
+        ;(s.canes || []).forEach(c => DECORATIONS.push({ type: 'cane', x: g.x + c }))
+        x += s.ground
+        return g
+    }
+    const pitFor = s => s.stones ? s.pit : pick(PLAIN_PIT_WIDTHS)
+
+    function addChopSection(c) {
+        const g = addSection({ ground: c.ground, platforms: c.platforms }, pick(PLAIN_PIT_WIDTHS))
+        AXES.push({ x: g.x + c.axeX })
+        const pitStart = x
+        CHOP_SITES.push({ pivot: g.x + g.width - 14, pitStart, pitWidth: c.chopPit })
+        c.helpers.forEach(h => PLATFORMS.push({ x: pitStart + h.x, height: h.height, width: h.width }))
+        x += c.chopPit
+        GROUND.push({ x, width: c.landing, landing: true })
+        x += c.landing
+    }
+
+    addSection(START_SECTION, 0)
+
+    // Shuffle the middle, then slip 1 or 2 chop sections in (never first, never side by side)
+    const order = shuffle(MIDDLE_SECTIONS.slice())
+    const chops = shuffle(CHOP_SECTIONS.slice()).slice(0, Math.random() < 0.5 ? 1 : 2)
+    const slots = []
+    while (slots.length < chops.length) {
+        const slot = 2 + Math.floor(Math.random() * (order.length - 3))
+        if (slots.every(s => Math.abs(s - slot) > 2)) slots.push(slot)
+    }
+    slots.sort((a, b) => b - a).forEach((slot, i) => order.splice(slot, 0, { chop: chops[i] }))
+    order.forEach(s => s.chop ? addChopSection(s.chop) : addSection(s, pitFor(s)))
+
+    const home = addSection(HOME_SECTION, pick(PLAIN_PIT_WIDTHS))
+    DECORATIONS.push({ type: 'sign', x: home.x + HOME_SIGN_X })
+    CABIN.x = home.x + HOME_CABIN_X
+    DOOR.x = CABIN.x + CABIN.doorX * PIXEL
+
+    // Exactly PRESENT_COUNT presents: extra ones are dropped at random, missing ones added on the ground
+    while (PRESENTS.length > PRESENT_COUNT) PRESENTS.splice(Math.floor(Math.random() * PRESENTS.length), 1)
+    while (PRESENTS.length < PRESENT_COUNT) {
+        const g = pick(GROUND.slice(1, -1))
+        PRESENTS.push({ x: g.x + 40 + Math.floor(Math.random() * (g.width - 100)), height: 40 })
+    }
+    PRESENTS.sort((a, b) => a.x - b.x)
+
+    // Snowmen at random: about half the pieces of ground get one, somewhere with headroom
+    // (no low platform above it) and not on top of a cane, the axe, a chop tree or the cabin
+    const clear = sx =>
+        PLATFORMS.every(p => p.height >= 112 || sx + 22 < p.x || sx - 22 > p.x + p.width) &&
+        DECORATIONS.every(d => Math.abs(d.x - sx) > 40) &&
+        AXES.every(a => Math.abs(a.x - sx) > 50) &&
+        CHOP_SITES.every(c => Math.abs(c.pivot - sx) > 70) &&
+        (sx < CABIN.x - 120 || sx > CABIN.x + 260)
+    GROUND.slice(1).forEach(g => {
+        if (Math.random() > 0.5) return
+        for (let tries = 0; tries < 8; tries++) {
+            const sx = g.x + 50 + Math.floor(Math.random() * (g.width - 100))
+            if (clear(sx)) { SNOWMEN.push({ x: sx }); break }
+        }
+    })
+
+    LEVEL_END = GROUND[GROUND.length - 1].x + GROUND[GROUND.length - 1].width
+    PITS = GROUND.slice(1).map((g, i) => {
+        const before = GROUND[i]
+        return { x: before.x + before.width, width: g.x - (before.x + before.width) }
+    })
+}
+
+generateLevel()
 
 // =====================================================================
 //  BACKGROUND (sky, moon, stars, hills, trees, snow)
@@ -460,7 +468,7 @@ const STARS = Array.from({ length: 90 }, (_, i) => ({
 }))
 
 // Decorated trees (half-speed parallax), on the layer closest behind the level.
-const TREES = Array.from({ length: 80 }, (_, i) => ({
+const TREES = Array.from({ length: 110 }, (_, i) => ({
     x: i * 160 + Math.floor(hash(i + 50) * 60),   // world units
     height: 52 + Math.floor(hash(i + 90) * 30),   // pixels
     star: hash(i + 130) < 0.35
@@ -742,7 +750,7 @@ function drawFarHills() {
 // Between the mountains and the decorated trees: a pine forest on its own layer. Each
 // pine leans a little (its top is shifted sideways), so the forest looks natural rather
 // than perfectly upright. Each tree is drawn once into a small canvas and cached.
-const MID_PINES = Array.from({ length: 180 }, (_, i) => ({
+const MID_PINES = Array.from({ length: 240 }, (_, i) => ({
     x: i * 24 + Math.floor(hash(i + 3000) * 16),        // pixels, in this layer's own coordinates
     height: 22 + Math.floor(hash(i + 3100) * 20),
     lean: (hash(i + 3200) - 0.5) * 0.35,
@@ -924,7 +932,7 @@ function drawTreeLights(cx, base, height, index, star) {
 // fences, glowing lamp posts and presents under some of the trees. They share the
 // trees' half-speed parallax, so they sit on the same snowy ground.
 const PROP_TYPES = ['bush', 'bush', 'smallpine', 'rock', 'stump', 'fence', 'lamp', 'bush', 'smallpine']
-const PROPS = Array.from({ length: 160 }, (_, i) => ({
+const PROPS = Array.from({ length: 220 }, (_, i) => ({
     x: i * 80 + Math.floor(hash(i + 1500) * 50),
     type: PROP_TYPES[Math.floor(hash(i + 1600) * PROP_TYPES.length)],
     seed: i
@@ -1122,7 +1130,8 @@ class Block {
         const w = P(this.width)
         if (x + w < 0 || x > buffer.width) return // off screen
         if (this.kind === 'ground') this.drawGround(x, w)
-        else this.drawPlatform(x, w)
+        else if (this.kind === 'platform') this.drawPlatform(x, w)
+        // 'bridge' blocks are fallen trees: drawChopSites() draws those
     }
 
     // Terraria-style terrain: the ground is a grid of 8×8-pixel blocks. Each block gets a
@@ -1501,7 +1510,7 @@ const SANTA_LEGS_COLORS = { K: '#1b1b1b', W: '#f4f4f4', R: '#d42a2a', r: '#9c1c1
 
 const santaScene = { t: -1, peekT: -1, nextPeek: 0 }   // t = -1: waiting for the elf; reset by startGame()
 const SANTA_TRIGGER = 380               // world units: how close the elf must get to the cabin
-const DIVE_END = 560                    // frame of the scene when he's all the way down
+const DIVE_END = 480                    // frame of the scene when he's all the way down
 
 // Draws only above the chimney's opening (everything below is clipped away)
 function clipAboveChimney(chTop, draw) {
@@ -1522,11 +1531,12 @@ function drawChimneySanta(cx, chTop) {
     const t = santaScene.t++
 
     if (t < DIVE_END) {
-        // The scene (about 9 seconds):
-        //   0–40 head rises · 40–250 the "!" · 250–280 ducks · 290–560 dives in, legs kicking
+        // The scene (about 8 seconds):
+        //   0–40 head rises · 40–170 the "!" while he flings his arms about · 170–200 ducks
+        //   · 210–480 dives back in, legs kicking
         clipAboveChimney(chTop, () => {
-            if (t < 280) {
-                const shown = t < 40 ? Math.round(t / 40 * 13) : t < 250 ? 13 : Math.round((280 - t) / 30 * 13)
+            if (t < 200) {
+                const shown = t < 40 ? Math.round(t / 40 * 13) : t < 170 ? 13 : Math.round((200 - t) / 30 * 13)
                 // The moment he spots the elf (frame 40): his head jerks up and settles back,
                 // and his hat pops up off his head and lands again a little later.
                 const jerk = t >= 40 && t < 58 ? [3, 3, 3, 2, 2, 2, 1, 1, 1][Math.floor((t - 40) / 2)] : 0
@@ -1537,21 +1547,38 @@ function drawChimneySanta(cx, chTop) {
                 const headY = chTop - shown - jerk
                 drawSprite(SANTA_FACE, SANTA_COLORS, cx - 9, headY + SANTA_HAT.length, true)   // looking towards the elf
                 drawSprite(SANTA_HAT, SANTA_COLORS, cx - 9, headY - hatLift, true)
-            } else if (t >= 290) {
-                const shown = t < 315 ? Math.round((t - 290) / 25 * 16) : Math.round(16 * (1 - (t - 315) / (DIVE_END - 315)))
+                if (t >= 44 && t < 170) {
+                    // Arms flung up, waving side to side: every 7 frames the left and right
+                    // arms swap between "high and out" and "lower", with mittens and fur cuffs.
+                    const wave = Math.floor(t / 7) % 2
+                    ;[-1, 1].forEach(side => {
+                        const high = (wave === 0) === (side < 0)
+                        const sx = cx + side * 8, sy = chTop - 1
+                        const hx = cx + side * (high ? 16 : 13), hy = chTop - (high ? 20 : 14)
+                        pixelLine(sx, sy, hx, hy, '#d42a2a')
+                        pixelLine(sx + side, sy, hx + side, hy, '#9c1c1c')
+                        rect(hx - 1, hy + 1, 3, 1, '#f4f4f4')
+                        rect(hx - 1, hy - 2, 3, 3, '#1b1b1b')
+                    })
+                }
+            } else if (t >= 210) {
+                const shown = t < 235 ? Math.round((t - 210) / 25 * 16) : Math.round(16 * (1 - (t - 235) / (DIVE_END - 235)))
                 drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 11, chTop - shown)
             }
         })
-        if (t >= 40 && t < 250) {                 // a black "!" with a white outline, popping up with a bounce
+        if (t >= 40 && t < 170) {                 // a black "!" with a white outline, popping up with a bounce
             const pop = t < 48 ? 48 - t : 0
-            const hover = Math.round((Math.sin(frame * 0.08) + 1) * 1.5)   // floats up and down like the presents
-            const ey = chTop - 13 - 17 + pop - hover
-            rect(cx - 2, ey - 1, 5, 10, '#ffffff')    // outline around the bar
-            rect(cx - 2, ey + 10, 5, 5, '#ffffff')    // outline around the dot
-            rect(cx - 1, ey, 3, 8, '#1b1b1b')         // bar
-            rect(cx - 1, ey + 11, 3, 3, '#1b1b1b')    // dot
+            // It floats up and down and sways from side to side, quickly, so it really wobbles
+            const hover = Math.round((Math.sin(frame * 0.16) + 1) * 3)
+            const sway = Math.round(Math.sin(frame * 0.3) * 1.4)
+            const ey = chTop - 13 - 19 + pop - hover
+            const ex = cx + sway
+            rect(ex - 2, ey - 1, 5, 10, '#ffffff')    // outline around the bar
+            rect(ex - 2, ey + 10, 5, 5, '#ffffff')    // outline around the dot
+            rect(ex - 1, ey, 3, 8, '#1b1b1b')         // bar
+            rect(ex - 1, ey + 11, 3, 3, '#1b1b1b')    // dot
         }
-        if (t >= 315 && t % 14 === 0) {           // puffs of soot and snow as he wriggles in
+        if (t >= 235 && t % 14 === 0) {           // puffs of soot and snow as he wriggles in
             effects.push({ x: P(CABIN.x) + (cx - P(CABIN.x - scrollOffset)) + (Math.random() * 10 - 5), y: chTop - 2,
                 vx: Math.random() - 0.5, vy: -0.6, life: 30, gravity: 0.02, size: 2, color: Math.random() < 0.5 ? '#55515a' : '#f4f8fc' })
         }
@@ -1908,8 +1935,11 @@ const DIGIT_FONT = {
 // the cabin door. It fills with candy-cane stripes that slowly slide along, and shows a percentage.
 function drawProgressBar() {
     const progress = Math.max(0, Math.min(1, (player.position.x + scrollOffset) / DOOR.x))
-    const barW = Math.min(160, Math.floor(buffer.width * 0.45))
-    const x0 = Math.floor((buffer.width - barW) / 2), y0 = 6, h = 5
+    // Centred, but always clear of the present/axe counters on the left and with room
+    // for the percentage on the right (this matters on narrow phone screens)
+    let barW = Math.min(160, Math.floor(buffer.width * 0.45))
+    const x0 = Math.max(72, Math.floor((buffer.width - barW) / 2)), y0 = 6, h = 5
+    barW = Math.min(barW, buffer.width - x0 - 22)
     const filled = Math.round(barW * progress)
     rect(x0 - 2, y0 - 2, barW + 4, h + 4, '#1b1b1b')                 // outline
     rect(x0 - 1, y0 - 1, barW + 2, h + 2, '#f4f4f4')                 // white rim
@@ -1935,6 +1965,10 @@ function drawHUD() {
     ctx.textAlign = 'left'
     ctx.textBaseline = 'top'
     ctx.fillText(`${collected}/${PRESENTS.length}`, 20, 10)
+    if (axeCount > 0) {                                  // carrying an axe
+        rect(50, 3, 16, 20, 'rgba(8, 18, 38, 0.55)')
+        drawAxeIcon(53, 7)
+    }
 }
 
 // =====================================================================
@@ -1952,10 +1986,27 @@ class Player {
         this.entering = false // true once he steps into the cabin doorway
         this.slipping = false // true while falling into a smashed snowman
         this.stunT = 0        // > 0 while lying in the snow / getting up (counts frames)
+        this.chopping = null  // { site, t } while swinging the axe
     }
 
     draw() {
         const x = P(this.position.x), y = P(this.position.y)
+        if (this.chopping) {                        // swinging the axe: raised behind him, then chopping forward
+            drawSprite(ELF_STAND, ELF_COLORS, x, y - ELF_HAT_ROWS, false)
+            const phase = this.chopping.t % 25
+            if (phase < 15) {
+                pixelLine(x + 11, y + 8, x + 6, y - 5, '#8a5a32')
+                rect(x + 3, y - 9, 5, 5, '#1b1b1b')
+                rect(x + 4, y - 8, 3, 3, '#b8bcc4')
+                rect(x + 4, y - 8, 3, 1, '#eef1f5')
+            } else {
+                pixelLine(x + 11, y + 9, x + 20, y + 6, '#8a5a32')
+                rect(x + 19, y + 3, 4, 6, '#1b1b1b')
+                rect(x + 20, y + 4, 2, 4, '#b8bcc4')
+                rect(x + 22, y + 4, 1, 4, '#eef1f5')
+            }
+            return
+        }
         if (this.stunT > 0) {                       // slipped into a snow pile
             const t = this.stunT
             if (t < 55) {
@@ -1989,7 +2040,7 @@ class Player {
     }
 
     jump() {
-        if (this.canJump && !this.entering && !this.stunT) {
+        if (this.canJump && !this.entering && !this.stunT && !this.chopping) {
             playJumpSound()
             this.velocity.y = -JUMP_STRENGTH
             this.canJump = false
@@ -2213,6 +2264,60 @@ function playHoHoHo() {
     src.start()
 }
 
+function playAxePickupSound() {                          // a bright metallic "shing"
+    tone(1760, 0, 0.6, { type: 'sine', volume: 0.05, wet: 0.5 })
+    tone(2637, 0.01, 0.4, { type: 'sine', volume: 0.03, wet: 0.5 })
+    tone(3951, 0.02, 0.25, { type: 'sine', volume: 0.015, wet: 0.5 })
+}
+
+function playChopSound() {                               // the axe biting into wood: a click and a hollow thunk
+    noise(0, 0.045, { volume: 0.16, filter: 'bandpass', freq: 2400, q: 1.2, attack: 0.001 })
+    tone(210, 0, 0.14, { type: 'sine', volume: 0.16, freqEnd: 105, attack: 0.002, wet: 0.2 })
+    tone(420, 0, 0.07, { type: 'triangle', volume: 0.05, freqEnd: 260, attack: 0.002 })
+    noise(0.005, 0.16, { volume: 0.09, filter: 'lowpass', freq: 800, attack: 0.002, wet: 0.2 })
+}
+
+// The tree going over: a deep creak, lots of small cracks and snaps of splitting wood,
+// and the whoosh of the branches swinging through the air.
+function playTreeFallSound() {
+    if (!audio) return
+    const t = audio.currentTime
+    const creak = audio.createOscillator(), f = audio.createBiquadFilter(), env = audio.createGain()
+    creak.type = 'sawtooth'
+    creak.frequency.setValueAtTime(70, t)
+    creak.frequency.linearRampToValueAtTime(140, t + 0.7)
+    creak.frequency.linearRampToValueAtTime(90, t + 1.2)
+    f.type = 'bandpass'
+    f.frequency.value = 520
+    f.Q.value = 5
+    env.gain.setValueAtTime(0.0001, t)
+    env.gain.exponentialRampToValueAtTime(0.24, t + 0.4)
+    env.gain.exponentialRampToValueAtTime(0.0001, t + 1.2)
+    creak.connect(f).connect(env).connect(master)
+    const send = audio.createGain()
+    send.gain.value = 0.3
+    env.connect(send).connect(reverb)
+    creak.start(t)
+    creak.stop(t + 1.3)
+    for (let i = 0; i < 28; i++) {                       // crackles: tiny snaps at random moments, faster towards the end
+        const when = Math.pow(Math.random(), 0.7) * 1.2
+        noise(when, 0.015 + Math.random() * 0.03, { volume: 0.07 + Math.random() * 0.14,
+            filter: 'bandpass', freq: 1500 + Math.random() * 3500, q: 2, attack: 0.001 })
+    }
+    noise(0.55, 0.65, { volume: 0.12, filter: 'bandpass', freq: 300, freqEnd: 1300, q: 0.8, attack: 0.3, wet: 0.3 })  // whoosh
+}
+
+// It lands: a heavy thud, a puff of snow, and all its ornaments and bells jingling
+function playTreeLandSound() {
+    tone(75, 0, 0.55, { type: 'sine', volume: 0.26, freqEnd: 38, attack: 0.003, wet: 0.3 })
+    noise(0, 0.4, { volume: 0.2, filter: 'lowpass', freq: 450, attack: 0.002, wet: 0.3 })
+    noise(0.02, 0.6, { volume: 0.05, filter: 'highpass', freq: 4000, attack: 0.02, wet: 0.3 })
+    const bells = [2093, 2349, 2637, 3136, 3520, 4186]
+    for (let i = 0; i < 16; i++) {
+        tone(pick(bells), 0.03 + Math.random() * 0.8, 0.45, { type: 'sine', volume: 0.015 + Math.random() * 0.02, wet: 0.5 })
+    }
+}
+
 // ---- Wind: a snowstorm, always on, quiet, a bit stronger the higher the elf is ----
 // A blizzard isn't one broad "whoosh" (that sounds like ocean waves). It's made of:
 //   - howls: noise through NARROW band filters, which leaves a whistling tone, and the
@@ -2379,6 +2484,142 @@ function updateSound() {
 }
 
 // =====================================================================
+//  CHOPPING TREES
+//  Each chop site has a tree at the edge of a long pit. With an axe, press E near it:
+//  the elf swings three times, then the tree falls across the pit. Its fall is a tiny
+//  physics simulation: an angle that speeds up as it tips (like gravity pulling it over),
+//  a small bounce when it hits, then it rests flat and becomes a walkable bridge.
+// =====================================================================
+let chopSites = [], axes = [], axeCount = 0
+let actionShown = false
+
+function resetChopState() {
+    chopSites = CHOP_SITES.map((c, i) => ({ ...c, index: 900 + i, state: 'standing', angle: 0, omega: 0, bounced: false, shake: 0 }))
+    axes = AXES.map(a => ({ ...a, top: GROUND_TOP - PRESENT_SIZE - 16, collected: false }))
+    axeCount = 0
+}
+
+// An axe drawn in pixels: a grey head with a bright cutting edge on a wooden handle
+function drawAxeIcon(x, y, flip = false) {
+    const fx = dx => flip ? x + 10 - dx : x + dx
+    pixelLine(fx(4), y + 3, fx(9), y + 11, '#8a5a32')
+    pixelLine(fx(5), y + 3, fx(10), y + 11, '#5a361c')
+    rect(flip ? fx(5) : fx(0), y, 6, 6, '#1b1b1b')
+    rect(flip ? fx(4) : fx(1), y + 1, 4, 4, '#b8bcc4')
+    rect(flip ? fx(1) : fx(1), y + 1, 1, 4, '#eef1f5')
+}
+
+function drawAxes() {
+    axes.forEach((a, i) => {
+        if (a.collected) return
+        const x = P(a.x - scrollOffset)
+        if (x < -20 || x > buffer.width + 20) return
+        const bob = Math.round((Math.sin(frame * 0.05 + i) + 1) * 1.5)
+        if (mod(frame + i * 30, 90) < 8) rect(x + 1, P(a.top) - 2 - bob, 1, 1, '#ffffff')   // glint
+        drawAxeIcon(x, P(a.top) - bob)
+    })
+}
+
+function nearbyChopSite() {
+    const elfRight = player.position.x + scrollOffset + player.width
+    return chopSites.find(c => c.state === 'standing' && elfRight > c.pivot - 90 && elfRight < c.pivot + 24)
+}
+
+function tryChop() {
+    const site = nearbyChopSite()
+    if (!site || axeCount <= 0 || !player.canJump || player.chopping || player.stunT || player.entering) return
+    axeCount--
+    player.chopping = { site, t: 0 }
+    player.facingLeft = false
+}
+
+// Called every frame while playing: the chop animation's strikes, then the fall.
+function updateChopping() {
+    const c = player.chopping
+    if (c) {
+        c.t++
+        if (c.t === 20 || c.t === 45 || c.t === 70) {           // the axe hits the trunk
+            playChopSound()
+            c.site.shake = 6
+            for (let i = 0; i < 8; i++) {                         // wood chips and a puff of snow
+                effects.push({ x: P(c.site.pivot) - 1, y: GROUND_PX - 10 - Math.floor(Math.random() * 6),
+                    vx: -0.4 - Math.random() * 1.2, vy: -0.6 - Math.random() * 1.2, life: 30, gravity: 0.1,
+                    size: 1, color: i % 3 ? '#c49361' : '#f4f8fc' })
+            }
+        }
+        if (c.t >= 84) {
+            c.site.state = 'falling'
+            playTreeFallSound()
+            player.chopping = null
+        }
+    }
+    chopSites.forEach(site => {
+        if (site.shake > 0) site.shake--
+        if (site.state !== 'falling') return
+        site.omega += 0.0012 + Math.sin(site.angle) * 0.0045  // tips over faster and faster
+        site.angle += site.omega
+        if (site.angle >= Math.PI / 2) {
+            site.angle = Math.PI / 2
+            if (!site.bounced) {                                   // first hit: bounce a little, become a bridge
+                site.bounced = true
+                site.omega = -site.omega * 0.22
+                playTreeLandSound()
+                blocks.push(new Block({ x: site.pivot, y: GROUND_TOP, width: BRIDGE_LENGTH, height: TILE_UNITS, kind: 'bridge' }))
+                snowBurst(P(site.pivot) + Math.floor(CHOP_TREE_HEIGHT * 0.6), GROUND_PX - 4)
+            } else {
+                site.state = 'fallen'
+                site.omega = 0
+            }
+        }
+    })
+}
+
+// The chop trees, in the level itself. The tree rotates around the bottom of its trunk;
+// at exactly 90° the rotated picture is pixel-perfect, so the fallen bridge stays crisp.
+function drawChopSites() {
+    chopSites.forEach(site => {
+        const px = P(site.pivot - scrollOffset)
+        if (px < -30 || px > buffer.width + CHOP_TREE_HEIGHT + 30) return
+        const py = GROUND_PX - 5
+        const img = treeImage(site.index, CHOP_TREE_HEIGHT)
+        const shake = site.shake > 0 ? (site.shake % 2 ? 1 : -1) : 0
+        ctx.save()
+        ctx.translate(px + shake, py)
+        ctx.rotate(site.angle)
+        ctx.drawImage(img, -TREE_CANVAS_W / 2, -(CHOP_TREE_HEIGHT + 8))
+        drawTreeLights(0, 0, CHOP_TREE_HEIGHT, site.index, true)
+        ctx.restore()
+        if (site.state !== 'standing') {                           // the stump left behind
+            rect(px - 2, py, 4, 5, '#5a3a22')
+            rect(px - 2, py, 4, 1, '#d9b07a')
+        }
+    })
+}
+
+// A see-through prompt above the elf when he's next to a tree that can be cut
+function drawChopPrompt() {
+    const site = nearbyChopSite()
+    const canCut = !!site && axeCount > 0 && !player.chopping
+    if (canCut !== actionShown) {                                  // phones: show or hide the CUT button
+        actionShown = canCut
+        actionButton.classList.toggle('show', canCut)
+    }
+    if (!site || player.chopping) return
+    const text = axeCount > 0 ? 'E TO CUT' : 'FIND THE AXE'
+    const w = text.length * 8 + 8, h = 13
+    const x = P(player.position.x) + 7 - Math.floor(w / 2), y = P(player.position.y) - 30
+    const pulse = 0.5 + Math.sin(frame * 0.1) * 0.1
+    rect(x, y, w, h, `rgba(8, 16, 34, ${pulse})`)
+    rect(x, y, w, 1, 'rgba(255, 255, 255, 0.3)')
+    rect(x, y + h - 1, w, 1, 'rgba(255, 255, 255, 0.3)')
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+    ctx.font = '8px "Press Start 2P", monospace'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    ctx.fillText(text, x + 4, y + 3)
+}
+
+// =====================================================================
 //  GAME STATE
 // =====================================================================
 // 'menu' → 'playing' → 'finished' → (Play again) → 'playing'
@@ -2407,6 +2648,7 @@ function resetPresents() {
     collected = 0
 }
 resetPresents()
+resetChopState()
 
 function startGame() {
     initAudio()
@@ -2416,6 +2658,7 @@ function startGame() {
     blocks = buildLevel()
     resetPresents()
     snowmen = SNOWMEN.map(s => ({ ...s, smashed: false }))
+    resetChopState()
     santaScene.t = -1
     santaScene.peekT = -1
     effects = []
@@ -2440,7 +2683,19 @@ function finishGame() {
 }
 
 document.getElementById('start-button').addEventListener('click', startGame)
-document.getElementById('again-button').addEventListener('click', startGame)
+document.getElementById('again-button').addEventListener('click', playAgain)
+
+// Play again: a brand new random map, then start. (Falling into a pit calls startGame()
+// directly, which restarts the same map.)
+function playAgain() {
+    generateLevel()
+    startGame()
+}
+const actionButton = document.getElementById('action')
+actionButton.addEventListener('pointerdown', event => {
+    event.preventDefault()
+    if (gameState === 'playing') tryChop()
+})
 
 // =====================================================================
 //  MENU DECORATIONS
@@ -2562,6 +2817,7 @@ function animate() {
     drawProps()
     drawPits()
     blocks.forEach(block => block.draw())
+    drawChopSites()
     drawCabinBack()
     const elfInside = gameState === 'playing' && player.entering
     if (!elfInside) {                  // normally the whole cabin, door included, is behind the elf...
@@ -2570,11 +2826,13 @@ function animate() {
     }
     drawDecorations()
     drawPresents()
+    drawAxes()
 
     if (gameState === 'playing') {
         updatePlayer()
         if (gameState === 'playing') {
             player.draw()
+            drawChopPrompt()
             if (player.entering) {     // ...but once he's inside, the walls cover him
                 drawCabinShell()
                 drawCabinLeaf()
@@ -2614,7 +2872,11 @@ function updatePlayer() {
 
     player.velocity.x = 0
     player.walking = false
-    if (player.stunT > 0) {
+    updateChopping()
+    if (player.chopping) {
+        // swinging the axe: stand still
+    }
+    else if (player.stunT > 0) {
         // Lying in the snow, sitting up, brushing off: no control until he's back on his feet
         player.stunT++
         if (player.stunT >= 80 && player.stunT % 4 === 0) {          // snow falling off his hat
@@ -2694,6 +2956,18 @@ function updatePlayer() {
         player.stunT = 1
     }
 
+    // Picking up an axe: same box test as the presents
+    axes.forEach(a => {
+        if (!a.collected
+            && playerWorldX < a.x + PRESENT_SIZE && playerWorldX + player.width > a.x
+            && player.position.y < a.top + PRESENT_SIZE && player.position.y + player.height > a.top) {
+            a.collected = true
+            axeCount++
+            playAxePickupSound()
+            burst(P(a.x) + 5, P(a.top) + 5)
+        }
+    })
+
     // Collecting presents: box-overlap test between the elf and each present
     presents.forEach(p => {
         if (!p.collected
@@ -2740,9 +3014,9 @@ addEventListener('keydown', ({ keyCode }) => {
         return
     }
 
-    // Enter or Space starts the game from the menu or the finish screen.
+    // Enter or Space starts the game from the menu, or plays a new map from the finish screen.
     if (gameState !== 'playing') {
-        if (keyCode === 13 || keyCode === 32) startGame()
+        if (keyCode === 13 || keyCode === 32) gameState === 'finished' ? playAgain() : startGame()
         return
     }
 
@@ -2757,6 +3031,10 @@ addEventListener('keydown', ({ keyCode }) => {
 
         case 87:
             player.jump()
+            break
+
+        case 69:                   // E: cut down a tree (if you're next to one and have an axe)
+            tryChop()
             break
     }
 })

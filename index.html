@@ -122,6 +122,28 @@
     .screen .sub {
         color: #9fb6d8;
     }
+    /* The CUT button for phones: only shows up next to a tree you can cut */
+    #action {
+        display: none;
+    }
+    @media (pointer:coarse) {
+        #action.show {
+            display: block;
+            position: fixed;
+            right: 4vw;
+            bottom: calc(26.666vw + 4vw);
+            padding: 3vw 6vw;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 4vw;
+            color: white;
+            background: #c62828;
+            border: none;
+            border-radius: 0;
+            box-shadow: 0 0 0 3px #f4f4f4, 0 0 0 6px #1b1b1b;
+            touch-action: none;
+            z-index: 5;
+        }
+    }
     .hidden {
         display: none;
     }
@@ -134,7 +156,7 @@
     <canvas id="menu-title" class="title" width="136" height="40" aria-hidden="true"></canvas>
     <canvas id="menu-art" class="menu-art" width="112" height="26" aria-hidden="true"></canvas>
     <p>Help the elf through the snowy woods, grab the spinning presents, and get home to the cabin.</p>
-    <p class="sub">A / D to move, W to jump, M to mute</p>
+    <p class="sub">A / D to move, W to jump, E to cut, M to mute</p>
     <button id="start-button">Start</button>
 </div>
 
@@ -147,6 +169,8 @@
     <p id="finish-time"></p>
     <button id="again-button">Play again</button>
 </div>
+
+<button id="action" aria-label="Cut the tree">CUT</button>
 
 <div id="buttons">
     <button id="left">&lt;-</button>
