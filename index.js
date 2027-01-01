@@ -13,6 +13,18 @@ const canvas = document.querySelector('canvas')
 const c = canvas.getContext('2d')          // the real, full-size canvas
 const buffer = document.createElement('canvas')
 let ctx = buffer.getContext('2d')          // the canvas all the drawing helpers draw on (normally the pixel buffer)
+// The extra transparent canvases the scene is split into for smooth scrolling (see drawPass)
+function makePass() { const cv = document.createElement('canvas'); return { canvas: cv, ctx: cv.getContext('2d'), frac: 0 } }
+const PASS = { sky: { canvas: buffer, ctx, frac: 0 }, near: makePass(), fg: makePass(), elf: makePass(), fgOver: makePass(), top: makePass() }
+let drawnScroll = 0                       // the camera position the picture was drawn with
+
+function sizePasses() {
+    for (const key in PASS) if (key !== 'sky') {
+        PASS[key].canvas.width = buffer.width + 2     // a spare column for the sub-pixel shift
+        PASS[key].canvas.height = buffer.height
+    }
+}
+
 
 const WORLD_HEIGHT = 600
 const PIXEL = 2                            // world units per pixel (600 / 2 = 300 pixels tall)
@@ -40,6 +52,7 @@ function layoutGame() {
     scale = canvas.height / WORLD_HEIGHT
     buffer.width = Math.ceil(canvas.width / scale / PIXEL)
     buffer.height = WORLD_HEIGHT / PIXEL
+    sizePasses()
 }
 
 function updateControlsSlide() {
@@ -755,9 +768,14 @@ function paintMountains(start, width, baseH, octaves, colors, snowLine) {
 const LAYER_TILE = 256
 function makeLayer(speed, paint) { return { speed, paint, tiles: new Map() } }
 
-function drawLayer(layer) {
-    const off = P(scrollOffset * layer.speed)
-    const first = Math.floor(off / LAYER_TILE), last = Math.floor((off + buffer.width - 1) / LAYER_TILE)
+// Drawn straight onto the real (full-size) canvas, not the pixel buffer: each tile is scaled
+// up by k (screen pixels per art pixel) and placed at the layer's EXACT scroll position,
+// rounded only to a screen pixel. So the layer glides smoothly instead of hopping a whole
+// art pixel at a time, while its pixels stay crisp squares (smoothing is off).
+function drawLayer(layer, scroll, k) {
+    const exact = scroll * layer.speed / PIXEL               // in art pixels, with the fraction kept
+    const off = Math.floor(exact)
+    const first = Math.floor(off / LAYER_TILE), last = Math.floor((off + buffer.width + 1) / LAYER_TILE)
     for (let i = first; i <= last; i++) {
         let tile = layer.tiles.get(i)
         if (!tile) {
@@ -767,7 +785,7 @@ function drawLayer(layer) {
             renderTo(tile, () => layer.paint(i * LAYER_TILE, LAYER_TILE))
             layer.tiles.set(i, tile)
         }
-        ctx.drawImage(tile, i * LAYER_TILE - off, 0)
+        c.drawImage(tile, Math.round((i * LAYER_TILE - exact) * k), 0, LAYER_TILE * k, tile.height * k)
     }
     for (const i of layer.tiles.keys()) if (i < first - 2 || i > last + 2) layer.tiles.delete(i)
 }
@@ -813,14 +831,15 @@ const DARK_RIDGE = makeLayer(0.2, (start, w) => {
     }
 })
 
-function drawFarHills() {
-    drawLayer(FAR_PEAKS)
-    drawLayer(MOUNTAINS)
-    ;[[0.05, 34], [0.08, 22]].forEach(([a, h]) => rect(0, GROUND_PX - 30 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`)) // mist
-    drawLayer(FOREST_HILLS)
-    ;[[0.06, 18]].forEach(([a, h]) => rect(0, GROUND_PX - 20 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`))
-    drawLayer(DARK_RIDGE)
-    drawLayer(MID_FOREST)
+function drawFarHills(scroll, k) {
+    const mist = (a, y, h) => { c.fillStyle = `rgba(150, 175, 215, ${a})`; c.fillRect(0, y * k, canvas.width, h * k) }
+    drawLayer(FAR_PEAKS, scroll, k)
+    drawLayer(MOUNTAINS, scroll, k)
+    mist(0.05, GROUND_PX - 64, 34); mist(0.08, GROUND_PX - 52, 22)
+    drawLayer(FOREST_HILLS, scroll, k)
+    mist(0.06, GROUND_PX - 38, 18)
+    drawLayer(DARK_RIDGE, scroll, k)
+    drawLayer(MID_FOREST, scroll, k)
 }
 
 // Between the mountains and the decorated trees: a pine forest on its own layer. Each
@@ -884,7 +903,6 @@ const NEAR_HILLS = makeLayer(0.5, (start, w) => {
         if (hash(wx * 23) < 0.02) rect(x, top + 1, 1, 1, '#ffffff')
     }
 })
-function drawNearHills() { drawLayer(NEAR_HILLS) }
 
 // Trees are detailed (every needle pixel is drawn), so each tree is drawn ONCE into its own
 // small canvas and cached. Every frame we just copy that picture (drawImage), then draw the
@@ -3113,6 +3131,40 @@ function drawLitTitle(canvas, lines) {
 // So each refresh we add the real time that passed to a "time bank" (accumulator) and run
 // one game step for every 1/60 s in the bank: on a 120 Hz screen that's a step every other
 // refresh, on a 30 fps device two steps per refresh. Either way, 60 steps per real second.
+// ---- Smooth scrolling: the scene is drawn in separate passes ("layers") ----
+// Art is drawn in whole art pixels, so on its own, everything would hop a full art pixel
+// (2–3 screen pixels on a phone) at a time as the camera moves. To make scrolling smooth,
+// everything that moves together is drawn into its own transparent canvas with the camera
+// rounded DOWN to a whole art pixel, and that canvas is then placed on the screen shifted
+// by the leftover fraction. Each group moves at its own parallax speed, so each gets its
+// own canvas and its own fraction:
+//   sky (moon, stars, clouds, sleigh) · far layers (tiles, see drawLayer) ·
+//   near group (snowy hills, trees, props: half speed) · foreground (ground, pits,
+//   platforms, cabin, presents...) · the elf · cabin walls in front of him · snow & HUD.
+// The elf and the HUD stay on the screen's own grid: they don't move with the camera.
+// Draws into a pass with the camera snapped to whole art pixels for this parallax speed,
+// and remembers the fraction that was rounded off. (speed 0 = not moving with the camera.)
+function drawPass(pass, speed, draw) {
+    ctx = pass.ctx
+    ctx.imageSmoothingEnabled = false
+    ctx.clearRect(0, 0, pass.canvas.width, pass.canvas.height)
+    const real = scrollOffset
+    pass.frac = 0
+    if (speed > 0) {
+        const exact = real * speed / PIXEL
+        const whole = Math.floor(exact)
+        scrollOffset = whole * PIXEL / speed          // P(scrollOffset * speed) is now exactly `whole`
+        pass.frac = exact - whole
+    }
+    draw()
+    scrollOffset = real
+    ctx = PASS.sky.ctx
+}
+
+function blitPass(pass, k) {
+    c.drawImage(pass.canvas, -Math.round(pass.frac * k), 0, pass.canvas.width * k, pass.canvas.height * k)
+}
+
 const STEP_MS = 1000 / 60
 const MAX_STEPS = 4              // a very slow device slows down a bit instead of freezing up
 let lastTime = -1, timeBank = 0
@@ -3131,10 +3183,19 @@ function animate(now) {
     if (steps === MAX_STEPS) timeBank = 0           // too far behind: drop the rest instead of catching up forever
     if (steps === 0) return                          // nothing changed since the last picture: keep it
 
-    // Stretch the pixel buffer onto the real canvas without smoothing → crisp pixels
+    // Put the passes on the real canvas, back to front, each scaled up without smoothing
+    // (crisp pixels) and shifted by its own sub-pixel fraction.
+    const k = PIXEL * scale                          // screen pixels per art pixel
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.imageSmoothingEnabled = false
-    c.drawImage(buffer, 0, 0, buffer.width * PIXEL * scale, canvas.height)
+    c.drawImage(buffer, 0, 0, buffer.width * k, canvas.height)    // sky
+    drawFarHills(drawnScroll, k)                                  // mountains, forests (tiles)
+    drawLayer(NEAR_HILLS, drawnScroll, k)
+    blitPass(PASS.near, k)
+    blitPass(PASS.fg, k)
+    blitPass(PASS.elf, k)
+    blitPass(PASS.fgOver, k)
+    blitPass(PASS.top, k)
 }
 
 // One game step: move everything by 1/60 of a second and draw the scene into the pixel buffer.
@@ -3143,41 +3204,51 @@ function gameStep() {
     updateControlsSlide()
     ctx.imageSmoothingEnabled = false      // rotated pictures (axe, falling tree) stay crisp pixels
 
-    // 1. Draw the scene into the small pixel buffer, back to front
-    drawSky()
+    // 1. Draw the scene into its passes, back to front (see drawPass / animate)
+    drawSky()                          // into the sky pass (the main pixel buffer)
     drawSleigh()
-    drawFarHills()
-    drawNearHills()
-    drawTrees()
-    drawProps()
-    drawPits()
-    blocks.forEach(block => block.draw())
-    drawChopSites()
-    drawCabinBack()
+    drawnScroll = scrollOffset
+    drawPass(PASS.near, 0.5, () => {
+        drawTrees()
+        drawProps()
+    })
     const elfInside = gameState === 'playing' && player.entering
-    if (!elfInside) {                  // normally the whole cabin, door included, is behind the elf...
-        drawCabinShell()
-        drawCabinLeaf()
-    }
-    drawDecorations()
-    drawPresents()
-    drawAxes()
+    drawPass(PASS.fg, 1, () => {
+        drawPits()
+        blocks.forEach(block => block.draw())
+        drawChopSites()
+        drawCabinBack()
+        if (!elfInside) {              // normally the whole cabin, door included, is behind the elf...
+            drawCabinShell()
+            drawCabinLeaf()
+        }
+        drawDecorations()
+        drawPresents()
+        drawAxes()
+    })
 
-    if (gameState === 'playing') {
-        updatePlayer()
+    drawPass(PASS.elf, 0, () => {
         if (gameState === 'playing') {
-            player.draw()
-            drawChopPrompt()
-            if (player.entering) {     // ...but once he's inside, the walls cover him
-                drawCabinShell()
-                drawCabinLeaf()
+            updatePlayer()
+            if (gameState === 'playing') {
+                player.draw()
+                drawChopPrompt()
             }
         }
-    }
-    if (gameState === 'playing') drawHUD()
-
-    drawEffects()
-    drawSnow() // last, so snow falls in front of everything
+    })
+    drawPass(PASS.fgOver, 1, () => {
+        if (gameState === 'playing' && player.entering) {     // ...but once he's inside, the walls cover him
+            scrollOffset = Math.floor(drawnScroll / PIXEL) * PIXEL
+            drawCabinShell()
+            drawCabinLeaf()
+        }
+    })
+    PASS.fgOver.frac = PASS.fg.frac
+    drawPass(PASS.top, 0, () => {
+        if (gameState === 'playing') drawHUD()
+        drawEffects()
+        drawSnow()                     // last, so snow falls in front of everything
+    })
 
     updateSound()
 
