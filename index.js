@@ -22,48 +22,51 @@ resize()
 addEventListener('resize', resize)
 
 // ---------- Physics ----------
-const gravity = 0.5
-const JUMP_STRENGTH = 15 // lower = weaker jump. Max jump height = JUMP_STRENGTH² / (2 × gravity) = 225
-// One speed for both walking and scrolling. A jump covers about 60 frames × MOVE_SPEED
-// = 180 units sideways, so gaps in the level are kept under ~120.
+// Jump and speed are tuned together so the arc looks natural:
+//   jump height   = JUMP_STRENGTH² / (2 × gravity)        = 125
+//   time in air   = 2 × JUMP_STRENGTH / gravity            = 50 frames
+//   jump distance = time in air × MOVE_SPEED               = 150
+const gravity = 0.4
+const JUMP_STRENGTH = 10
 const MOVE_SPEED = 3
 
 // ---------- Level layout ----------
 // All x values are "world" positions. The camera (scrollOffset) moves over them.
 // Heights are measured from the top of the ground, so they're easy to reason about.
+// Keep pits under ~100 wide and each climb under ~100 high so every jump is possible.
 const GROUND_TOP = WORLD_HEIGHT - 40
 
 // Ground pieces: the gaps between them are pits you can fall into.
 const GROUND = [
     { x: 0,    width: 900 },
-    // pit (100 wide)
-    { x: 1000, width: 700 },
-    // wide pit (220) with a stepping stone in the middle
-    { x: 1920, width: 500 },
-    // pit (110)
-    { x: 2530, width: 700 },
+    // pit (90 wide)
+    { x: 990,  width: 710 },
+    // wide pit (200) with a stepping stone in the middle
+    { x: 1900, width: 500 },
+    // pit (95)
+    { x: 2495, width: 800 }, // extends past the finish so its glow has room
 ]
 
 // Floating platforms: { x, height above ground, width }
 const PLATFORMS = [
     // Section 1: warm-up
-    { x: 400,  height: 80,  width: 160 },
-    { x: 620,  height: 160, width: 160 },
+    { x: 400,  height: 70,  width: 160 },
+    { x: 620,  height: 130, width: 160 },
     // Section 2: staircase up to a high ledge
-    { x: 1100, height: 70,  width: 120 },
-    { x: 1280, height: 140, width: 120 },
-    { x: 1460, height: 210, width: 140 },
+    { x: 1100, height: 60,  width: 120 },
+    { x: 1260, height: 120, width: 120 },
+    { x: 1420, height: 180, width: 140 },
     // Stepping stone over the wide pit
-    { x: 1775, height: 30,  width: 70 },
+    { x: 1770, height: 25,  width: 60 },
     // Section 3: narrow platforms
-    { x: 2050, height: 100, width: 70 },
-    { x: 2200, height: 180, width: 70 },
+    { x: 2030, height: 80,  width: 70 },
+    { x: 2170, height: 150, width: 70 },
     // Section 4: last hop before the finish
-    { x: 2700, height: 110, width: 140 },
+    { x: 2680, height: 90,  width: 140 },
 ]
 
 // The finish area sits at the very end of the map.
-const GOAL = { x: 3140, width: 60, height: 120 }
+const GOAL = { x: 3100, width: 60, height: 120 }
 
 // Where the map ends: the end of the last ground piece. The camera and the player stop here.
 const LEVEL_END = GROUND[GROUND.length - 1].x + GROUND[GROUND.length - 1].width
@@ -73,6 +76,105 @@ const PITS = GROUND.slice(1).map((g, i) => {
     const before = GROUND[i]
     return { x: before.x + before.width, width: g.x - (before.x + before.width) }
 })
+
+// ---------- Winter scenery ----------
+// Pine trees in the background. They scroll at half speed (parallax), which makes them look far away.
+const TREES = Array.from({ length: 24 }, (_, i) => ({
+    x: i * 190 + (i % 3) * 40,
+    height: 120 + (i * 37) % 90
+}))
+
+// Falling snow, in screen space (it doesn't scroll with the level).
+const SNOWFLAKES = Array.from({ length: 120 }, () => ({
+    x: Math.random() * 2000,
+    y: Math.random() * WORLD_HEIGHT,
+    radius: 1 + Math.random() * 2.5,
+    speed: 0.4 + Math.random() * 0.9,
+    drift: Math.random() * Math.PI * 2
+}))
+
+function drawSky() {
+    const sky = c.createLinearGradient(0, 0, 0, GROUND_TOP)
+    sky.addColorStop(0, '#0b1d3a')
+    sky.addColorStop(1, '#3b6b9a')
+    c.fillStyle = sky
+    c.fillRect(0, 0, canvas.width / scale, WORLD_HEIGHT)
+}
+
+function drawTrees() {
+    const viewWidth = canvas.width / scale
+    c.fillStyle = '#16402e'
+    TREES.forEach(tree => {
+        const x = tree.x - scrollOffset * 0.5
+        if (x < -100 || x > viewWidth + 100) return
+        c.beginPath()
+        c.moveTo(x, GROUND_TOP)
+        c.lineTo(x + 40, GROUND_TOP - tree.height)
+        c.lineTo(x + 80, GROUND_TOP)
+        c.closePath()
+        c.fill()
+    })
+}
+
+function drawSnow() {
+    const viewWidth = canvas.width / scale
+    c.fillStyle = 'rgba(255, 255, 255, 0.85)'
+    SNOWFLAKES.forEach(flake => {
+        flake.y += flake.speed
+        flake.drift += 0.02
+        if (flake.y > WORLD_HEIGHT) flake.y = -5
+        const x = (flake.x + Math.sin(flake.drift) * 10) % viewWidth
+        c.beginPath()
+        c.arc(x, flake.y, flake.radius, 0, Math.PI * 2)
+        c.fill()
+    })
+}
+
+// A brown glow in each pit: strongest at the bottom, fading out at ground level.
+function drawPits() {
+    const glow = c.createLinearGradient(0, GROUND_TOP, 0, WORLD_HEIGHT)
+    glow.addColorStop(0, 'rgba(139, 90, 43, 0)')
+    glow.addColorStop(1, 'rgba(110, 60, 20, 0.95)')
+    c.fillStyle = glow
+    PITS.forEach(pit => {
+        c.fillRect(pit.x - scrollOffset, GROUND_TOP, pit.width, WORLD_HEIGHT - GROUND_TOP)
+    })
+}
+
+// The finish is a glowing halo of light instead of a solid block. It gently pulses.
+function drawGoal() {
+    const centerX = GOAL.x + GOAL.width / 2 - scrollOffset
+    const centerY = GROUND_TOP - GOAL.height / 2
+    const pulse = 1 + Math.sin(performance.now() / 300) * 0.08
+    const radius = GOAL.height * 0.9 * pulse
+
+    const halo = c.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius)
+    halo.addColorStop(0, 'rgba(255, 240, 170, 0.9)')
+    halo.addColorStop(0.4, 'rgba(255, 215, 90, 0.45)')
+    halo.addColorStop(1, 'rgba(255, 200, 60, 0)')
+    c.fillStyle = halo
+    c.beginPath()
+    c.arc(centerX, centerY, radius, 0, Math.PI * 2)
+    c.fill()
+
+    // A soft beam of light rising from the ground: a radial glow squashed into a tall oval
+    c.save()
+    c.translate(centerX, GROUND_TOP)
+    c.scale(0.35, 1.6)
+    const beam = c.createRadialGradient(0, 0, 0, 0, 0, GOAL.height)
+    beam.addColorStop(0, 'rgba(255, 235, 150, 0.55)')
+    beam.addColorStop(1, 'rgba(255, 235, 150, 0)')
+    c.fillStyle = beam
+    c.beginPath()
+    c.arc(0, 0, GOAL.height, 0, Math.PI * 2)
+    c.fill()
+    c.restore()
+
+    c.fillStyle = 'white'
+    c.font = 'bold 16px sans-serif'
+    c.textAlign = 'center'
+    c.fillText('FINISH', centerX, GROUND_TOP - GOAL.height - 14)
+}
 
 // ---------- Game objects ----------
 class Player {
@@ -85,8 +187,24 @@ class Player {
     }
 
     draw() {
-        c.fillStyle = 'red'
-        c.fillRect(this.position.x, this.position.y, this.width, this.height)
+        const { x, y } = this.position
+        // The cube
+        c.fillStyle = '#d42a2a'
+        c.fillRect(x, y, this.width, this.height)
+        // Santa hat: white fur band, red cone, white pompom
+        c.fillStyle = 'white'
+        c.fillRect(x - 2, y - 5, this.width + 4, 7)
+        c.fillStyle = '#d42a2a'
+        c.beginPath()
+        c.moveTo(x + 2, y - 5)
+        c.lineTo(x + this.width + 8, y - 20)
+        c.lineTo(x + this.width - 2, y - 5)
+        c.closePath()
+        c.fill()
+        c.fillStyle = 'white'
+        c.beginPath()
+        c.arc(x + this.width + 8, y - 20, 4, 0, Math.PI * 2)
+        c.fill()
     }
 
     update(){
@@ -105,6 +223,7 @@ class Player {
 }
 
 // Anything the player can stand on (ground pieces and floating platforms).
+// Each block gets a layer of snow on top.
 class Block {
     constructor({ x, y, width, height, color }){
         this.position = { x, y }
@@ -114,42 +233,23 @@ class Block {
     }
 
     draw(){
+        const x = this.position.x - scrollOffset
         c.fillStyle = this.color
-        c.fillRect(this.position.x - scrollOffset, this.position.y, this.width, this.height)
+        c.fillRect(x, this.position.y, this.width, this.height)
+        c.fillStyle = 'white'
+        c.fillRect(x, this.position.y - 4, this.width, 8)
     }
 }
 
 // Builds every solid block of the level from the layout data above.
 function buildLevel() {
     const ground = GROUND.map(g => new Block({
-        x: g.x, y: GROUND_TOP, width: g.width, height: WORLD_HEIGHT - GROUND_TOP, color: '#3b7d3b'
+        x: g.x, y: GROUND_TOP, width: g.width, height: WORLD_HEIGHT - GROUND_TOP, color: '#a9c4dc'
     }))
     const platforms = PLATFORMS.map(p => new Block({
-        x: p.x, y: GROUND_TOP - p.height, width: p.width, height: 20, color: 'blue'
+        x: p.x, y: GROUND_TOP - p.height, width: p.width, height: 20, color: '#7a4a2a'
     }))
     return [...ground, ...platforms]
-}
-
-// A brown glow in each pit: strongest at the bottom, fading out at ground level.
-function drawPits() {
-    const glow = c.createLinearGradient(0, GROUND_TOP, 0, WORLD_HEIGHT)
-    glow.addColorStop(0, 'rgba(139, 90, 43, 0)')
-    glow.addColorStop(1, 'rgba(110, 60, 20, 0.95)')
-    c.fillStyle = glow
-    PITS.forEach(pit => {
-        c.fillRect(pit.x - scrollOffset, GROUND_TOP, pit.width, WORLD_HEIGHT - GROUND_TOP)
-    })
-}
-
-function drawGoal() {
-    const x = GOAL.x - scrollOffset
-    const y = GROUND_TOP - GOAL.height
-    c.fillStyle = 'gold'
-    c.fillRect(x, y, GOAL.width, GOAL.height)
-    c.fillStyle = 'black'
-    c.font = 'bold 14px sans-serif'
-    c.textAlign = 'center'
-    c.fillText('FINISH', x + GOAL.width / 2, y - 8)
 }
 
 // ---------- Game state ----------
@@ -199,13 +299,23 @@ function animate() {
     c.clearRect(0, 0, canvas.width, canvas.height)
     c.setTransform(scale, 0, 0, scale, 0, 0)
 
-    // The level is drawn on every screen, so it shows behind the menus too.
+    // The scene is drawn back to front, on every screen, so it shows behind the menus too.
+    drawSky()
+    drawTrees()
     drawPits()
     blocks.forEach(block => block.draw())
     drawGoal()
 
-    if (gameState !== 'playing') return
+    if (gameState === 'playing') {
+        updatePlayer()
+        if (gameState === 'playing') player.draw()
+    }
 
+    drawSnow() // last, so snow falls in front of everything
+}
+
+// Movement, physics and collisions for one frame.
+function updatePlayer() {
     // Move the player, or scroll the camera when the player reaches a scroll edge.
     // The edges depend on how wide the visible world is, so phones and desktops behave alike.
     const viewWidth = canvas.width / scale
@@ -253,8 +363,6 @@ function animate() {
 
     // Pressing left + right together also jumps (handy on touch screens).
     if (keys.left.pressed && keys.right.pressed) player.jump()
-
-    player.draw()
 
     // Fell into a pit: start the level again.
     if (player.position.y > WORLD_HEIGHT + 100) {

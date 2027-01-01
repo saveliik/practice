@@ -1,8 +1,9 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&display=swap">
 <style>
     body{
         margin: 0;
         user-select:none;
-        background: #cfe9ff;
+        background: #0b1d3a;
         font-family: sans-serif;
     }
     canvas{
@@ -29,7 +30,7 @@
         place-items: center;
     }
 
-    /* Menu and finish screens sit on top of the canvas */
+    /* Menu and finish screens sit on top of the canvas. The snowy game scene shows through. */
     .screen {
         position: fixed;
         inset: 0;
@@ -37,29 +38,38 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 16px;
-        background: rgba(0, 0, 0, 0.55);
+        gap: 18px;
+        background: radial-gradient(circle at 50% 40%, rgba(11, 29, 58, 0.55), rgba(5, 12, 28, 0.85));
         color: white;
         text-align: center;
+        padding: 20px;
         z-index: 10;
     }
     .screen h1 {
         margin: 0;
-        font-size: 48px;
+        font-family: 'Mountains of Christmas', cursive;
+        font-size: clamp(44px, 10vw, 72px);
+        line-height: 1.05;
+        text-shadow: 0 0 18px rgba(255, 230, 140, 0.6);
     }
     .screen p {
         margin: 0;
         font-size: 18px;
+        color: #dbe9f7;
     }
     .screen button {
-        padding: 14px 40px;
+        padding: 14px 44px;
         font-size: 22px;
         font-weight: bold;
-        border: none;
-        border-radius: 12px;
-        background: gold;
-        color: black;
+        border: 3px solid white;
+        border-radius: 14px;
+        background: #c62828;
+        color: white;
         cursor: pointer;
+        box-shadow: 0 0 20px rgba(198, 40, 40, 0.6);
+    }
+    .screen button:hover {
+        background: #e53935;
     }
     .hidden {
         display: none;
@@ -68,13 +78,15 @@
 <canvas></canvas>
 
 <div id="menu" class="screen">
-    <h1>Cube Run</h1>
-    <p>A / D to move, W to jump. Reach the gold finish!</p>
+    <h1>Holiday Cube Run</h1>
+    <p>Help Santa's cube through the snowy woods to the glowing finish.</p>
+    <p>A / D to move, W to jump.</p>
     <button id="start-button">Start</button>
 </div>
 
 <div id="finish" class="screen hidden">
-    <h1>Level complete!</h1>
+    <h1>Merry Christmas!</h1>
+    <p>You made it through the level.</p>
     <p id="finish-time"></p>
     <button id="again-button">Play again</button>
 </div>
