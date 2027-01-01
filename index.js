@@ -528,22 +528,31 @@ const SNOWFLAKES = Array.from({ length: 150 }, (_, i) => {
     }
 })
 
+// The sky's colour bands only change from top to bottom, and the dither repeats every 2
+// pixels, so it's drawn once into a 2-pixel-wide strip and then repeated across the whole
+// width with a pattern: one fillRect per frame instead of thousands of tiny ones.
+let skyTile = null
 function drawSky() {
     const w = buffer.width
-    const bandH = Math.ceil(GROUND_PX / SKY_BANDS.length)
-    SKY_BANDS.forEach((color, i) => {
-        rect(0, i * bandH, w, bandH, color)
-        // Dither: checkerboard rows that blend each band into the next one
-        if (i < SKY_BANDS.length - 1) {
-            ctx.fillStyle = SKY_BANDS[i + 1]
-            const y = (i + 1) * bandH
-            for (let x = 0; x < w; x += 2) {
-                ctx.fillRect(x, y - 2, 1, 1)
-                ctx.fillRect(x + 1, y - 1, 1, 1)
-            }
-        }
-    })
-    rect(0, SKY_BANDS.length * bandH, w, buffer.height, SKY_BANDS[SKY_BANDS.length - 1])
+    if (!skyTile) {
+        skyTile = document.createElement('canvas')
+        skyTile.width = 2
+        skyTile.height = buffer.height
+        renderTo(skyTile, () => {
+            const bandH = Math.ceil(GROUND_PX / SKY_BANDS.length)
+            SKY_BANDS.forEach((color, i) => {
+                rect(0, i * bandH, 2, bandH, color)
+                if (i < SKY_BANDS.length - 1) {          // dither: checkerboard rows blending into the next band
+                    const y = (i + 1) * bandH
+                    rect(0, y - 2, 1, 1, SKY_BANDS[i + 1])
+                    rect(1, y - 1, 1, 1, SKY_BANDS[i + 1])
+                }
+            })
+            rect(0, SKY_BANDS.length * bandH, 2, buffer.height, SKY_BANDS[SKY_BANDS.length - 1])
+        })
+    }
+    ctx.fillStyle = ctx.createPattern(skyTile, 'repeat-x')
+    ctx.fillRect(0, 0, w, buffer.height)
 
     // Stars in three brightnesses, so the sky has depth
     STARS.forEach(s => {
@@ -715,11 +724,10 @@ function ridge(wx, octaves) {
 // Background layers: each layer further away is hazier (closer to the sky colour) and
 // moves slower. Far peaks → nearer mountains → hills with pine silhouettes → mist.
 // Slopes that face the moon (on the right) are lit; the others are in shadow.
-function drawMountainLayer(speed, baseH, octaves, colors, snowLine) {
-    const off = P(scrollOffset * speed)
+function paintMountains(start, width, baseH, octaves, colors, snowLine) {
     const height = wx => Math.round(baseH + ridge(wx, octaves))
-    for (let x = 0; x < buffer.width; x++) {
-        const wx = x + off
+    for (let x = 0; x < width; x++) {
+        const wx = x + start
         const h = height(wx)
         const top = GROUND_PX - h
         // Which way the slope faces, measured over a few pixels so it doesn't flicker column to column
@@ -737,30 +745,55 @@ function drawMountainLayer(speed, baseH, octaves, colors, snowLine) {
     }
 }
 
+// ---- Background layers, cached in tiles ----
+// The mountains and hills are drawn one pixel column at a time, which is thousands of tiny
+// fillRects per layer: fine once, far too slow 60 times a second on a phone. So each layer
+// is painted in 256-pixel-wide tiles, each tile ONCE, into its own small canvas. Every
+// frame we only copy the 2–4 tiles on screen (drawImage is very fast). Tiles are built as
+// they scroll into view and thrown away once they're well off screen, so memory stays small.
+// Each layer's paint(start, width) draws the layer from its own column `start` onwards.
+const LAYER_TILE = 256
+function makeLayer(speed, paint) { return { speed, paint, tiles: new Map() } }
+
+function drawLayer(layer) {
+    const off = P(scrollOffset * layer.speed)
+    const first = Math.floor(off / LAYER_TILE), last = Math.floor((off + buffer.width - 1) / LAYER_TILE)
+    for (let i = first; i <= last; i++) {
+        let tile = layer.tiles.get(i)
+        if (!tile) {
+            tile = document.createElement('canvas')
+            tile.width = LAYER_TILE
+            tile.height = buffer.height
+            renderTo(tile, () => layer.paint(i * LAYER_TILE, LAYER_TILE))
+            layer.tiles.set(i, tile)
+        }
+        ctx.drawImage(tile, i * LAYER_TILE - off, 0)
+    }
+    for (const i of layer.tiles.keys()) if (i < first - 2 || i > last + 2) layer.tiles.delete(i)
+}
+
 // Background, back to front: distant hazy peaks → snowy mountains → forested hills →
 // nearer hills with pine silhouettes. Further layers are hazier and move slower.
-function drawFarHills() {
-    drawMountainLayer(0.03, 92,
-        [[1 / 260, 48, 0.1], [1 / 95, 12, 0.5], [1 / 33, 3, 0.2]],
-        { lit: '#3a5580', mid: '#344d76', shade: '#2e456b', snowLit: '#a9bedb', snowMid: '#93aacc', snowShade: '#7b93b8', edge: '#c6d4e8' }, 122)
-    drawMountainLayer(0.06, 66,
-        [[1 / 190, 62, 0.3], [1 / 70, 15, 0.7], [1 / 26, 4, 0.1]],
-        { lit: '#2f4a72', mid: '#29426a', shade: '#22385c', snowLit: '#98b0d2', snowMid: '#7f98bd', snowShade: '#5f7aa0', edge: '#bccde4' }, 104)
-    ;[[0.05, 34], [0.08, 22]].forEach(([a, h]) => rect(0, GROUND_PX - 30 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`)) // mist
+const FAR_PEAKS = makeLayer(0.03, (start, w) => paintMountains(start, w, 92,
+    [[1 / 260, 48, 0.1], [1 / 95, 12, 0.5], [1 / 33, 3, 0.2]],
+    { lit: '#3a5580', mid: '#344d76', shade: '#2e456b', snowLit: '#a9bedb', snowMid: '#93aacc', snowShade: '#7b93b8', edge: '#c6d4e8' }, 122))
+const MOUNTAINS = makeLayer(0.06, (start, w) => paintMountains(start, w, 66,
+    [[1 / 190, 62, 0.3], [1 / 70, 15, 0.7], [1 / 26, 4, 0.1]],
+    { lit: '#2f4a72', mid: '#29426a', shade: '#22385c', snowLit: '#98b0d2', snowMid: '#7f98bd', snowShade: '#5f7aa0', edge: '#bccde4' }, 104))
 
-    // Rolling hills covered in forest, with a few snowy clearings
-    const off = P(scrollOffset * 0.14)
+// Rolling hills covered in forest, with a few snowy clearings
+const FOREST_HILLS = makeLayer(0.14, (start, w) => {
     const hillTop = wx => GROUND_PX - 46 - Math.round(Math.sin(wx * 0.012) * 12 + Math.sin(wx * 0.037 + 2) * 5)
-    for (let x = 0; x < buffer.width; x++) {
-        const top = hillTop(x + off)
+    for (let x = 0; x < w; x++) {
+        const top = hillTop(x + start)
         rect(x, top, 1, GROUND_PX - top, '#1d3556')
         rect(x, top, 1, 1, '#456490')
     }
-    const first = Math.floor(off / 3) * 3 - 9
-    for (let tx = first; tx < off + buffer.width + 9; tx += 3) {
+    const first = Math.floor(start / 3) * 3 - 9
+    for (let tx = first; tx < start + w + 9; tx += 3) {
         if (hash(tx * 3 + 7) < 0.22) continue                       // clearing
         const h = 6 + Math.floor(hash(tx) * 9)
-        const sx = tx - off + Math.floor(hash(tx * 5) * 2)
+        const sx = tx - start + Math.floor(hash(tx * 5) * 2)
         const base = hillTop(tx) + 4
         for (let r = 0; r < h; r++) {
             const hw = Math.floor(r * 0.4)
@@ -768,16 +801,26 @@ function drawFarHills() {
             if (r % 3 === 2) rect(sx - hw, base - h + r, 1, 1, '#4d6d98') // snow on the branch tips
         }
     }
-    ;[[0.06, 18]].forEach(([a, h]) => rect(0, GROUND_PX - 20 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`))
+})
 
-    const off2 = P(scrollOffset * 0.2)
-    for (let x = 0; x < buffer.width; x++) {
-        const wx = x + off2
+// A darker ridge in front of the forest
+const DARK_RIDGE = makeLayer(0.2, (start, w) => {
+    for (let x = 0; x < w; x++) {
+        const wx = x + start
         const h = 30 + Math.round(Math.sin(wx * 0.03) * 8 + Math.sin(wx * 0.11) * 3)
         rect(x, GROUND_PX - h, 1, h, '#1a3050')
         rect(x, GROUND_PX - h, 1, 1, '#2d4a70')
     }
-    drawMidForest()
+})
+
+function drawFarHills() {
+    drawLayer(FAR_PEAKS)
+    drawLayer(MOUNTAINS)
+    ;[[0.05, 34], [0.08, 22]].forEach(([a, h]) => rect(0, GROUND_PX - 30 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`)) // mist
+    drawLayer(FOREST_HILLS)
+    ;[[0.06, 18]].forEach(([a, h]) => rect(0, GROUND_PX - 20 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`))
+    drawLayer(DARK_RIDGE)
+    drawLayer(MID_FOREST)
 }
 
 // Between the mountains and the decorated trees: a pine forest on its own layer. Each
@@ -814,27 +857,25 @@ function midPineImage(p) {
     return p.image
 }
 
-function drawMidForest() {
-    const off = P(scrollOffset * 0.3)
+const MID_FOREST = makeLayer(0.3, (start, w) => {
     const ground = wx => GROUND_PX - 20 + Math.round(Math.sin(wx * 0.02) * 3)
-    for (let x = 0; x < buffer.width; x++) {
-        const top = ground(x + off)
+    for (let x = 0; x < w; x++) {
+        const top = ground(x + start)
         rect(x, top, 1, GROUND_PX - top, '#2a4466')
         rect(x, top, 1, 1, '#6787ae')
     }
-    MID_PINES.forEach(p => {
-        const sx = p.x - off
-        if (sx < -30 || sx > buffer.width + 30) return
+    MID_PINES.forEach(p => {                  // pines that reach into this tile (edges get clipped)
+        const sx = p.x - start
+        if (sx < -30 || sx > w + 30) return
         ctx.drawImage(midPineImage(p), sx - 20, ground(p.x) + 2 - p.height)
     })
-}
+})
 
 // The snowy ground the trees stand on (half-speed parallax). It runs all the way
 // down, so looking into a pit shows the bottom of the trees and their snow.
-function drawNearHills() {
-    const off = P(scrollOffset * 0.5)
-    for (let x = 0; x < buffer.width; x++) {
-        const wx = x + off
+const NEAR_HILLS = makeLayer(0.5, (start, w) => {
+    for (let x = 0; x < w; x++) {
+        const wx = x + start
         const top = GROUND_PX - 10 + Math.round(Math.sin(wx * 0.03) * 3 + Math.sin(wx * 0.09))
         rect(x, top, 1, buffer.height - top, '#b9cde0')
         rect(x, top, 1, 3, '#eef5fb')
@@ -842,7 +883,8 @@ function drawNearHills() {
         if (hash(wx * 13) < 0.06) rect(x, top + 6 + Math.floor(hash(wx) * 10), 1, 1, '#9fb6cc')
         if (hash(wx * 23) < 0.02) rect(x, top + 1, 1, 1, '#ffffff')
     }
-}
+})
+function drawNearHills() { drawLayer(NEAR_HILLS) }
 
 // Trees are detailed (every needle pixel is drawn), so each tree is drawn ONCE into its own
 // small canvas and cached. Every frame we just copy that picture (drawImage), then draw the
@@ -1046,7 +1088,14 @@ function drawProps() {
     PROPS.forEach(p => {
         const cx = P(p.x - scrollOffset * 0.5)
         if (cx < -30 || cx > buffer.width + 30) return
-        drawProp(p, cx, GROUND_PX - 7)
+        if (p.type === 'lamp') return drawProp(p, cx, GROUND_PX - 7)     // flickers: drawn live
+        if (!p.image) {                                                  // the rest never change: cache
+            p.image = document.createElement('canvas')
+            p.image.width = 48
+            p.image.height = 40
+            renderTo(p.image, () => drawProp(p, 24, 36))
+        }
+        ctx.drawImage(p.image, cx - 24, GROUND_PX - 7 - 36)
     })
 }
 
@@ -1124,10 +1173,30 @@ function drawCandyStick(x0, bottom, length, lean, kind, seed, pal) {
     }
 }
 
+// Each pit's picture never changes, so it's drawn once into its own canvas (with room at
+// the sides for canes that lean out) and then just copied every frame.
+const PIT_MARGIN = 10
 function drawPits() {
     PITS.forEach(pit => {
         const x0 = P(pit.x - scrollOffset), w = P(pit.width)
-        if (x0 + w < 0 || x0 > buffer.width) return
+        if (x0 + w + PIT_MARGIN < 0 || x0 - PIT_MARGIN > buffer.width) return
+        const top = GROUND_PX - 30
+        if (!pit.image || pit.image.height !== buffer.height - top) {
+            pit.image = document.createElement('canvas')
+            pit.image.width = w + PIT_MARGIN * 2
+            pit.image.height = buffer.height - top
+            renderTo(pit.image, () => {
+                ctx.setTransform(1, 0, 0, 1, 0, -top)      // draw in the pit's own coordinates
+                drawPitPicture(pit, PIT_MARGIN, w)
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+            })
+        }
+        ctx.drawImage(pit.image, x0 - PIT_MARGIN, top)
+    })
+}
+
+function drawPitPicture(pit, x0, w) {
+    {
         const seed = P(pit.x)
         // Darkness inside the pit, getting deeper further down, so it reads as a hole
         rect(x0, GROUND_PX + 2, w, buffer.height - GROUND_PX - 2, 'rgba(30, 12, 24, 0.22)')
@@ -1144,7 +1213,7 @@ function drawPits() {
             drawCandyStick(x0 + i, bottom, 11 + Math.floor(h * 9), (hash(seed + i * 11) - 0.5) * 0.8,
                 kindOf(hash(seed + i * 13)), seed + i * 3, CANDY_FRONT)
         }
-    })
+    }
 }
 
 // =====================================================================
@@ -1158,13 +1227,40 @@ class Block {
         this.kind = kind // 'ground' or 'platform'
     }
 
+    // Ground and platforms are drawn once into their own canvas (this.image) and copied every
+    // frame after that. Only the blinking bulbs under platforms are drawn live on top.
     draw() {
         const x = P(this.position.x - scrollOffset)
         const w = P(this.width)
-        if (x + w < 0 || x > buffer.width) return // off screen
-        if (this.kind === 'ground') this.drawGround(x, w)
-        else if (this.kind === 'platform') this.drawPlatform(x, w)
-        // 'bridge' blocks are fallen trees: drawChopSites() draws those
+        if (x + w + 4 < 0 || x - 4 > buffer.width) return // off screen
+        if (this.kind === 'bridge') return                 // fallen trees: drawChopSites() draws those
+        const y = P(this.position.y), above = 10
+        const height = this.kind === 'ground' ? buffer.height - y + above : above + 20
+        if (!this.image || this.image.height !== height) {
+            this.image = document.createElement('canvas')
+            this.image.width = w + 8
+            this.image.height = height
+            renderTo(this.image, () => {
+                ctx.setTransform(1, 0, 0, 1, 0, above - y)     // draw in the block's own coordinates
+                if (this.kind === 'ground') this.drawGround(4, w)
+                else this.drawPlatform(4, w)
+                ctx.setTransform(1, 0, 0, 1, 0, 0)
+            })
+        }
+        ctx.drawImage(this.image, x - 4, y - above)
+        if (this.kind === 'platform') this.drawBulbs(x, w)
+    }
+
+    drawBulbs(x, w) {
+        const y = P(this.position.y)
+        for (let i = 0; i < w; i++) {
+            const seg = (i + 12) % 16
+            if (seg % 4 === 0 && seg !== 0) {
+                const sag = Math.round(Math.sin(Math.PI * seg / 16) * 2)
+                rect(x + i, y + 7 + sag, 2, 2, lightColor(Math.floor(i / 4)))
+                rect(x + i, y + 7 + sag, 1, 1, 'rgba(255, 255, 255, 0.6)')
+            }
+        }
     }
 
     // Terraria-style terrain: the ground is a grid of 8×8-pixel blocks. Each block gets a
@@ -1248,9 +1344,7 @@ class Block {
             const seg = (i + 12) % 16                                  // 0 at each bracket
             const sag = Math.round(Math.sin(Math.PI * seg / 16) * 2)
             rect(x + i, y + 6 + sag, 1, 1, '#2a1a12')
-            if (seg % 4 === 0 && seg !== 0) {                         // a bulb every 4 pixels between brackets
-                rect(x + i, y + 7 + sag, 2, 2, lightColor(Math.floor(i / 4)))
-                rect(x + i, y + 7 + sag, 1, 1, 'rgba(255, 255, 255, 0.6)')
+            if (seg % 4 === 0 && seg !== 0) {                         // a bulb every 4 pixels: drawn live by drawBulbs()
             } else if (seg > 1 && seg < 15 && seg % 4 === 2 && hash(seed + i) < 0.6) {
                 // Icicles hanging from the plank: 2 pixels wide at the top, tapering to a tip
                 const len = 3 + Math.floor(hash(seed + i * 5) * 4)
