@@ -2881,8 +2881,16 @@ document.getElementById('start-button').addEventListener('click', startGame)
 // played the game before on this site; Safari and iPhones never do, and then the music
 // starts on the first touch instead (the listeners above).
 initAudio()
-// Coming back to the tab: the browser may have paused the sound, so try to wake it up again.
-document.addEventListener('visibilitychange', () => { if (!document.hidden && audio) audio.resume().catch(() => {}) })
+// Leaving the page (locking the phone, switching apps or tabs): pause all sound. Phones show
+// any page that's still making sound as a "now playing" media player on the lock screen, so
+// pausing the audio clock stops that (and saves battery). Coming back resumes it, exactly
+// where it left off, since every scheduled note waits on that clock.
+document.addEventListener('visibilitychange', () => {
+    if (!audio) return
+    if (document.hidden) audio.suspend().catch(() => {})
+    else audio.resume().catch(() => {})
+})
+addEventListener('pagehide', () => { if (audio) audio.suspend().catch(() => {}) })
 document.getElementById('again-button').addEventListener('click', playAgain)
 
 // Play again: a brand new random map, then start. (Falling into a pit calls startGame()
