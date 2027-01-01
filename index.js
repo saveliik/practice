@@ -957,6 +957,7 @@ function drawSnow() {
 // a brighter front row. Each stick leans at its own angle. Most are snapped off with
 // jagged ends, some end in sharp points, a few still have their hook. Positions come
 // from the pit's world position, so they stay put as the camera moves.
+const CANDY_DROP = 6   // pixels the canes are pushed down, so the pit looks like a hole
 const CANDY_BACK = { red: '#8e1b1b', redLight: '#a52525', redShade: '#6e1414', white: '#a9a9b8', whiteShade: '#8a8a9a' }
 const CANDY_FRONT = { red: '#e02b2b', redLight: '#ff6a6a', redShade: '#9c1c1c', white: '#f4f4f4', whiteShade: '#c3c3cf' }
 
@@ -965,8 +966,10 @@ function drawCandyStick(x0, bottom, length, lean, kind, seed, pal) {
     for (let t = 0; t < length; t++) {
         const cx = x0 + Math.round(lean * t)                       // lean moves it sideways as it rises
         const y = bottom - t
-        const w = kind === 'point' && t > length - 4 ? Math.max(1, length - t) : 3   // narrows to a point
-        const x = cx - Math.floor(w / 2)
+        const tip = t > length - 4                                  // the last 3 pixels of the stick
+        const w = (kind === 'point' || kind === 'slant') && tip ? Math.max(1, length - t) : 3
+        // a point narrows evenly; a slant is cut off on a diagonal, so it narrows from one side only
+        const x = kind === 'slant' && tip ? (lean >= 0 ? cx - 1 : cx + 2 - w) : cx - Math.floor(w / 2)
         for (let c = 0; c < w; c++) {
             const stripe = mod(t + c * (lean >= 0 ? 1 : -1) + seed, 5) < 2           // spiral stripes
             let color = stripe ? pal.red : pal.white
@@ -977,7 +980,11 @@ function drawCandyStick(x0, bottom, length, lean, kind, seed, pal) {
         endX = cx
         endY = y
     }
-    if (kind === 'broken') {                                       // jagged snapped-off end
+    if (kind === 'slant') {                                        // pale cut face along the diagonal
+        const side = lean >= 0 ? 1 : -1
+        rect(endX + side, endY + 1, 1, 1, '#ffd6d6')
+        rect(endX + side * 2, endY + 2, 1, 1, '#ffd6d6')
+    } else if (kind === 'broken') {                                // jagged snapped-off end
         rect(endX - 1, endY - 1, 1, 1, pal.white)
         rect(endX + 1, endY - 2, 1, 2, pal.red)
         rect(endX, endY, 1, 1, '#ffd6d6')                           // the pale inside showing
@@ -995,16 +1002,19 @@ function drawPits() {
         const x0 = P(pit.x - scrollOffset), w = P(pit.width)
         if (x0 + w < 0 || x0 > buffer.width) return
         const seed = P(pit.x)
-        rect(x0, GROUND_PX + 4, w, buffer.height - GROUND_PX - 4, 'rgba(30, 12, 24, 0.5)') // deep shadow
-        const kindOf = r => r < 0.5 ? 'broken' : r < 0.85 ? 'point' : 'hook'
+        // Darkness inside the pit, getting deeper further down, so it reads as a hole
+        rect(x0, GROUND_PX + 2, w, buffer.height - GROUND_PX - 2, 'rgba(30, 12, 24, 0.4)')
+        rect(x0, GROUND_PX + 8, w, buffer.height - GROUND_PX - 8, 'rgba(30, 12, 24, 0.35)')
+        const kindOf = r => r < 0.35 ? 'broken' : r < 0.65 ? 'slant' : r < 0.87 ? 'point' : 'hook'
+        const bottom = buffer.height + CANDY_DROP       // canes start below the screen edge, so they sit lower
         for (let i = 0; i < w; i += 3) {                           // back row: shorter, darker, many
             const h = hash(seed + i * 19)
-            drawCandyStick(x0 + i, buffer.height, 8 + Math.floor(h * 7), (hash(seed + i * 23) - 0.5) * 0.9,
+            drawCandyStick(x0 + i, bottom, 8 + Math.floor(h * 7), (hash(seed + i * 23) - 0.5) * 0.9,
                 kindOf(hash(seed + i * 29)), seed + i, CANDY_BACK)
         }
         for (let i = 2; i < w - 1; i += 5) {                       // front row: taller, brighter, overlapping
             const h = hash(seed + i * 7)
-            drawCandyStick(x0 + i, buffer.height, 11 + Math.floor(h * 9), (hash(seed + i * 11) - 0.5) * 0.8,
+            drawCandyStick(x0 + i, bottom, 11 + Math.floor(h * 9), (hash(seed + i * 11) - 0.5) * 0.8,
                 kindOf(hash(seed + i * 13)), seed + i * 3, CANDY_FRONT)
         }
     })
@@ -1218,13 +1228,13 @@ function drawSmashedSnowman(cx, base) {
     rect(cx + 17, base - 2, 2, 1, '#b01e1e')
 }
 
-// A 5 × 7 pixel font for the sign. '#' = a pixel. Letters can have different widths.
+// A 4 × 6 pixel font for the sign. '#' = a pixel. Letters can have different widths.
 const SIGN_FONT = {
-    F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
-    I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'],
-    N: ['#...#', '##..#', '##..#', '#.#.#', '#..##', '#..##', '#...#'],
-    S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
-    H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
+    F: ['####', '#...', '###.', '#...', '#...', '#...'],
+    I: ['###', '.#.', '.#.', '.#.', '.#.', '###'],
+    N: ['#..#', '##.#', '##.#', '#.##', '#.##', '#..#'],
+    S: ['.###', '#...', '.##.', '...#', '...#', '###.'],
+    H: ['#..#', '#..#', '####', '#..#', '#..#', '#..#'],
 }
 function textWidth(text, font) {
     return [...text].reduce((w, ch) => w + font[ch][0].length + 1, -1)
@@ -1244,7 +1254,7 @@ function drawPixelText(text, x, y, color, font) {
 // with snow, a sprig of holly and a string of little lights along the bottom.
 function drawFinishSign(cx, base) {
     const tw = textWidth('FINISH', SIGN_FONT)
-    const w = tw + 10, h = 15, top = base - 30, left = cx - Math.floor(w / 2)
+    const w = tw + 8, h = 12, top = base - 27, left = cx - Math.floor(w / 2)
     for (let y = top + h; y < base; y++) {                           // candy-striped post
         rect(cx - 1, y, 3, 1, mod(y, 4) < 2 ? '#e02b2b' : '#f4f4f4')
         rect(cx + 1, y, 1, 1, mod(y, 4) < 2 ? '#9c1c1c' : '#c3c3cf')
@@ -1253,11 +1263,11 @@ function drawFinishSign(cx, base) {
     rect(left, top, w, h, '#c9a01e')                                  // gold frame
     rect(left + 1, top + 1, w - 2, h - 2, '#9c1c1c')                  // red painted board
     rect(left + 1, top + 1, w - 2, 1, '#b82424')
-    drawPixelText('FINISH', left + 5 + 1, top + 4 + 1, '#3a0c0c', SIGN_FONT)   // shadow
-    drawPixelText('FINISH', left + 5, top + 4, '#fff4d6', SIGN_FONT)
+    drawPixelText('FINISH', left + 4 + 1, top + 3 + 1, '#3a0c0c', SIGN_FONT)   // shadow
+    drawPixelText('FINISH', left + 4, top + 3, '#fff4d6', SIGN_FONT)
     rect(left - 1, top - 2, w + 2, 2, '#f4f8fc')                      // snow on top
-    rect(left + 3, top - 3, 8, 1, '#f4f8fc')
-    rect(left + w - 12, top - 3, 9, 1, '#f4f8fc')
+    rect(left + 3, top - 3, 6, 1, '#f4f8fc')
+    rect(left + w - 10, top - 3, 7, 1, '#f4f8fc')
     disc(left + 2, top - 1, 2, '#2f7a3f', '#1f5a2c')                  // holly leaves and berries
     disc(left + 5, top - 2, 2, '#2f7a3f', '#1f5a2c')
     rect(left + 3, top - 3, 1, 1, '#e02b2b')
@@ -1401,8 +1411,19 @@ const SANTA_LEGS = [                      // upside down: boots at the top, belt
 ].map(f => f.map(row => row.padEnd(16, '.')))
 const SANTA_LEGS_COLORS = { K: '#1b1b1b', W: '#f4f4f4', R: '#d42a2a', Y: '#ffd23f' }
 
-const santaScene = { t: -1 }            // -1 = waiting for the elf; reset by startGame()
+const santaScene = { t: -1, peekT: -1, nextPeek: 0 }   // t = -1: waiting for the elf; reset by startGame()
 const SANTA_TRIGGER = 380               // world units: how close the elf must get to the cabin
+const DIVE_END = 470                    // frame of the scene when he's all the way down
+
+// Draws only above the chimney's opening (everything below is clipped away)
+function clipAboveChimney(chTop, draw) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, buffer.width, chTop + 1)
+    ctx.clip()
+    draw()
+    ctx.restore()
+}
 
 function drawChimneySanta(cx, chTop) {
     if (santaScene.t < 0) {
@@ -1411,34 +1432,50 @@ function drawChimneySanta(cx, chTop) {
         else return
     }
     const t = santaScene.t++
-    if (t > 230) return                  // he's gone down the chimney
 
-    ctx.save()
-    ctx.beginPath()
-    ctx.rect(0, 0, buffer.width, chTop + 1)   // only draw above the chimney's opening
-    ctx.clip()
-    if (t < 95) {
-        const shown = t < 20 ? Math.round(t / 20 * 13) : t < 80 ? 13 : Math.round((95 - t) / 15 * 13)
-        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, true)   // looking towards the elf
-    } else if (t >= 100) {
-        const shown = t < 110 ? Math.round((t - 100) / 10 * 15) : Math.round(15 * (1 - (t - 110) / 120))
-        const kick = Math.floor(t / 6) % 2
-        drawSprite(SANTA_LEGS[kick], SANTA_LEGS_COLORS, cx - 8, chTop - shown)
+    if (t < DIVE_END) {
+        // The scene (about 8 seconds):
+        //   0–40 head rises · 40–160 the "!" · 160–190 ducks · 200–470 dives in, legs kicking
+        clipAboveChimney(chTop, () => {
+            if (t < 190) {
+                const shown = t < 40 ? Math.round(t / 40 * 13) : t < 160 ? 13 : Math.round((190 - t) / 30 * 13)
+                drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, true)   // looking towards the elf
+            } else if (t >= 200) {
+                const shown = t < 225 ? Math.round((t - 200) / 25 * 15) : Math.round(15 * (1 - (t - 225) / (DIVE_END - 225)))
+                drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 8, chTop - shown)
+            }
+        })
+        if (t >= 40 && t < 160) {                 // the "!" pops up with a little bounce
+            const pop = t < 48 ? 48 - t : 0
+            const ey = chTop - 13 - 14 + pop
+            rect(cx - 3, ey - 1, 7, 13, '#1b1b1b')
+            rect(cx - 2, ey, 5, 11, '#ffffff')
+            rect(cx - 1, ey + 1, 3, 6, '#d42a2a')
+            rect(cx - 1, ey + 8, 3, 2, '#d42a2a')
+        }
+        if (t >= 225 && t % 14 === 0) {           // puffs of soot and snow as he wriggles in
+            effects.push({ x: P(CABIN.x) + (cx - P(CABIN.x - scrollOffset)) + (Math.random() * 10 - 5), y: chTop - 2,
+                vx: Math.random() - 0.5, vy: -0.6, life: 30, gravity: 0.02, size: 2, color: Math.random() < 0.5 ? '#55515a' : '#f4f8fc' })
+        }
+        if (t === DIVE_END - 1) santaScene.nextPeek = frame + 150
+        return
     }
-    ctx.restore()
 
-    if (t >= 20 && t < 80) {                 // the "!" pops up with a little bounce
-        const pop = t < 26 ? 26 - t : 0
-        const ey = chTop - 13 - 14 + pop
-        rect(cx - 3, ey - 1, 7, 13, '#1b1b1b')
-        rect(cx - 2, ey, 5, 11, '#ffffff')
-        rect(cx - 1, ey + 1, 3, 6, '#d42a2a')
-        rect(cx - 1, ey + 8, 3, 2, '#d42a2a')
+    // Afterwards, he peeks out again every few seconds: rises, looks both ways, sinks.
+    if (santaScene.peekT < 0) {
+        if (frame < santaScene.nextPeek) return
+        santaScene.peekT = 0
     }
-    if (t >= 110 && t % 10 === 0) {           // puffs of soot and snow as he wriggles in
-        effects.push({ x: P(CABIN.x) + (cx - P(CABIN.x - scrollOffset)) + (Math.random() * 10 - 5), y: chTop - 2,
-            vx: Math.random() - 0.5, vy: -0.6, life: 30, gravity: 0.02, size: 2, color: Math.random() < 0.5 ? '#55515a' : '#f4f8fc' })
+    const p = santaScene.peekT++
+    if (p > 220) {
+        santaScene.peekT = -1
+        santaScene.nextPeek = frame + 240 + Math.floor(Math.random() * 300)   // again in 4–9 seconds
+        return
     }
+    const rise = Math.min(1, p / 30, (220 - p) / 30)
+    clipAboveChimney(chTop, () => {
+        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - Math.round(rise * 13), Math.floor(p / 60) % 2 === 0)
+    })
 }
 
 function drawCabinBack() {
@@ -1630,6 +1667,7 @@ function drawCabinShell() {
     // so every part follows the swooping curve.
     // Every pattern below uses `rel` (the column counted from the cabin's left wall), not the
     // screen column, so the snow lumps, lights and icicles stay put when the camera moves.
+    let lastIcicle = -99
     for (let px = apexX - half; px <= apexX + half; px++) {
         const rel = px - x
         const yb = roofY(g, px)
@@ -1643,10 +1681,16 @@ function drawCabinShell() {
         rect(px, top, 1, snow, px < apexX ? '#f4f8fc' : '#d6e6f4')
         rect(px, top - 1, 1, 1, SNOW_TILE.outline)
         rect(px, top, 1, 1, '#ffffff')
-        if (t > 0.1 && mod(rel, 6) === 0) {                  // big icicles, longer towards the ends
-            drawIcicle(px, yb + scallop, 6 + Math.floor(hash(rel * 13 + 3) * (4 + t * 9)), 3)
-        } else if (t > 0.1 && mod(rel, 6) === 5 && hash(rel * 7 + 1) < 0.8) {   // thin ones in between
-            drawIcicle(px, yb + scallop, 3 + Math.floor(hash(rel * 17) * 4), 1)
+        // Icicles grow unevenly: a slow wave (`crowd`) makes some stretches of the eave crowded
+        // and others sparse, and lengths are random but squared, so most are short and a few
+        // are very long. Long ones are thicker at the top.
+        const crowd = 0.5 + 0.5 * Math.sin(rel * 0.11 + 1.3) * Math.sin(rel * 0.045)
+        if (t > 0.08 && rel - lastIcicle >= 2 && hash(rel * 7 + 1) < 0.12 + crowd * 0.65) {
+            const r = hash(rel * 13 + 3)
+            const len = 2 + Math.floor(r * r * (9 + t * 17))
+            const topW = len > 12 ? 3 : len > 6 ? 2 : 1
+            drawIcicle(px, yb + scallop, len, topW)
+            lastIcicle = rel + topW
         }
         if (mod(rel, 6) === 3) rect(px, yb + 1, 2, 2, lightColor(Math.floor(rel / 6)))   // lights
     }
@@ -1859,6 +1903,7 @@ function startGame() {
     resetPresents()
     snowmen = SNOWMEN.map(s => ({ ...s, smashed: false }))
     santaScene.t = -1
+    santaScene.peekT = -1
     effects = []
     scrollOffset = 0
     keys.left.pressed = false
