@@ -2909,7 +2909,7 @@ function animate() {
 function updatePlayer() {
     const viewWidth = buffer.width * PIXEL
     const rightEdge = Math.min(400, viewWidth * 0.5)
-    const leftEdge = Math.min(100, viewWidth * 0.2)
+    const leftEdge = Math.min(300, viewWidth * 0.3)     // walking left, the screen starts following here
     const maxScroll = Math.max(0, LEVEL_END - viewWidth)
 
     player.velocity.x = 0
