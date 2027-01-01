@@ -269,11 +269,21 @@ const TILE = TILE_UNITS / PIXEL            // 8 pixels
 const GROUND_TOP = 560
 const GROUND_PX = P(GROUND_TOP)
 
+// The level, about 2.6× longer than before. Sections are noted in the comments.
+// Rules that keep every jump possible: pits at most 96 wide (wider ones get stepping
+// stones), and each climb at most ~80 higher than where you jump from.
 const GROUND = [
-    { x: 0,    width: 896 },
-    { x: 992,  width: 704 },   // after a 96-wide pit
-    { x: 1904, width: 496 },   // after a 208-wide pit with a stepping stone
-    { x: 2496, width: 800 },   // after a 96-wide pit; holds the cabin
+    { x: 0,    width: 896 },   // 1. warm-up
+    { x: 992,  width: 704 },   // 2. staircase            (after a 96 pit)
+    { x: 1904, width: 496 },   // 3. narrow platforms     (after a 208 pit with a stepping stone)
+    { x: 2496, width: 704 },   // 4. hops                 (after a 96 pit)
+    { x: 3296, width: 608 },   // 5. high ledge           (after a 96 pit)
+    { x: 4112, width: 512 },   // 6. second staircase     (after a 208 pit with a stepping stone)
+    { x: 4720, width: 416 },   // 7. long platform        (after a 96 pit)
+    { x: 5440, width: 640 },   // 8. ups and downs        (after a 304 pit with two stepping stones)
+    { x: 6176, width: 592 },   // 9. high hop             (after a 96 pit)
+    { x: 6848, width: 640 },   // 10. zig-zag             (after an 80 pit)
+    { x: 7584, width: 1040 },  // 11. home stretch and the cabin (after a 96 pit)
 ]
 
 const PLATFORMS = [
@@ -286,6 +296,29 @@ const PLATFORMS = [
     { x: 2032, height: 80,  width: 80 },
     { x: 2176, height: 144, width: 64 },
     { x: 2688, height: 96,  width: 144 },
+    { x: 2880, height: 64,  width: 96 },
+    { x: 3040, height: 144, width: 96 },
+    { x: 3424, height: 80,  width: 128 },
+    { x: 3616, height: 160, width: 112 },
+    { x: 3776, height: 96,  width: 96 },
+    { x: 3984, height: 32,  width: 64 },   // stepping stone
+    { x: 4224, height: 64,  width: 80 },
+    { x: 4368, height: 128, width: 80 },
+    { x: 4512, height: 192, width: 96 },
+    { x: 4816, height: 96,  width: 160 },
+    { x: 5216, height: 48,  width: 64 },   // stepping stones over the long pit
+    { x: 5344, height: 32,  width: 48 },
+    { x: 5568, height: 64,  width: 128 },
+    { x: 5760, height: 128, width: 96 },
+    { x: 5920, height: 64,  width: 64 },
+    { x: 6272, height: 80,  width: 96 },
+    { x: 6432, height: 160, width: 80 },
+    { x: 6576, height: 96,  width: 112 },
+    { x: 6960, height: 96,  width: 128 },
+    { x: 7168, height: 64,  width: 96 },
+    { x: 7328, height: 144, width: 96 },
+    { x: 7712, height: 96,  width: 144 },
+    { x: 7936, height: 64,  width: 96 },
 ]
 
 // Presents to collect: { x, height }. A present above the ground or a platform
@@ -294,12 +327,27 @@ const PRESENTS = [
     { x: 250,  height: 40 },
     { x: 470,  height: 130 },
     { x: 690,  height: 200 },
-    { x: 930,  height: 70 },    // over the first pit
-    { x: 1480, height: 240 },   // top of the staircase
-    { x: 1790, height: 90 },    // on the stepping stone
-    { x: 2190, height: 215 },   // on the highest narrow platform
-    { x: 2435, height: 70 },    // over the last pit
+    { x: 930,  height: 70 },    // over a pit
+    { x: 1480, height: 240 },
+    { x: 1790, height: 90 },
+    { x: 2190, height: 215 },
+    { x: 2435, height: 70 },    // over a pit
     { x: 2740, height: 170 },
+    { x: 2920, height: 100 },
+    { x: 3070, height: 200 },
+    { x: 3236, height: 70 },    // over a pit
+    { x: 3650, height: 220 },
+    { x: 4000, height: 90 },
+    { x: 4540, height: 250 },
+    { x: 4660, height: 70 },    // over a pit
+    { x: 5230, height: 100 },
+    { x: 5790, height: 180 },
+    { x: 6116, height: 70 },    // over a pit
+    { x: 6450, height: 220 },
+    { x: 6796, height: 70 },    // over a pit
+    { x: 7350, height: 200 },
+    { x: 7760, height: 150 },
+    { x: 8000, height: 40 },
 ]
 const PRESENT_SIZE = 24 // the box part, in world units (12 pixels)
 const PRESENT_HOVER = 4 // pixels of air under a present, so its bob never dips into the surface
@@ -318,18 +366,24 @@ function restingHeight(p) {
 const DECORATIONS = [
     { type: 'cane', x: 860 },
     { type: 'cane', x: 1650 },
-    { type: 'sign', x: 2960 },   // the FINISH signpost in front of the cabin
+    { type: 'cane', x: 3150 },
+    { type: 'cane', x: 3860 },
+    { type: 'cane', x: 4420 },
+    { type: 'cane', x: 5500 },
+    { type: 'cane', x: 6700 },
+    { type: 'cane', x: 7450 },
+    { type: 'sign', x: 8212 },   // the FINISH signpost in front of the cabin
 ]
 
 // Snowmen (x = the middle of the snowman). The first one stands right under the spot
 // where the elf drops in, so he lands on it and smashes it. Land on any of them from above to smash it.
-const SNOWMEN = [{ x: 115 }, { x: 1040 }, { x: 2300 }, { x: 2560 }]
+const SNOWMEN = [115, 1040, 2300, 2560, 3340, 4160, 5000, 6030, 7120, 8100].map(x => ({ x }))
 const SNOWMAN_HEIGHT = 80      // world units from the ground to the top of the head
 const SNOWMAN_HALF_WIDTH = 18
 
 // The finish: an alpine-style chalet. You finish by walking in through its door
 // until you're hidden behind the wall. Cabin measurements are in pixels, relative to its left wall.
-const CABIN = { x: 3000, wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
+const CABIN = { x: 8256, wallWidth: 110, wallHeight: 56, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
 const DOOR = {                                   // the doorway in world units
     x: CABIN.x + CABIN.doorX * PIXEL,
     width: CABIN.doorWidth * PIXEL
@@ -355,7 +409,7 @@ const STARS = Array.from({ length: 90 }, (_, i) => ({
 }))
 
 // Decorated trees (half-speed parallax), on the layer closest behind the level.
-const TREES = Array.from({ length: 30 }, (_, i) => ({
+const TREES = Array.from({ length: 64 }, (_, i) => ({
     x: i * 160 + Math.floor(hash(i + 50) * 60),   // world units
     height: 52 + Math.floor(hash(i + 90) * 30),   // pixels
     star: hash(i + 130) < 0.35
@@ -784,7 +838,7 @@ function drawTreeLights(cx, base, height, index, star) {
 // fences, glowing lamp posts and presents under some of the trees. They share the
 // trees' half-speed parallax, so they sit on the same snowy ground.
 const PROP_TYPES = ['bush', 'bush', 'smallpine', 'rock', 'stump', 'fence', 'lamp', 'bush', 'smallpine']
-const PROPS = Array.from({ length: 60 }, (_, i) => ({
+const PROPS = Array.from({ length: 120 }, (_, i) => ({
     x: i * 80 + Math.floor(hash(i + 1500) * 50),
     type: PROP_TYPES[Math.floor(hash(i + 1600) * PROP_TYPES.length)],
     seed: i
@@ -1164,17 +1218,20 @@ function drawSmashedSnowman(cx, base) {
     rect(cx + 17, base - 2, 2, 1, '#b01e1e')
 }
 
-// A tiny 5-pixel-tall font for the sign. '#' = a pixel. Letters can have different widths.
-const MINI_FONT = {
-    F: ['###', '#..', '##.', '#..', '#..'],
-    I: ['###', '.#.', '.#.', '.#.', '###'],
-    N: ['#..#', '##.#', '#.##', '#..#', '#..#'],
-    S: ['###', '#..', '###', '..#', '###'],
-    H: ['#.#', '#.#', '###', '#.#', '#.#'],
+// A 5 × 7 pixel font for the sign. '#' = a pixel. Letters can have different widths.
+const SIGN_FONT = {
+    F: ['#####', '#....', '#....', '####.', '#....', '#....', '#....'],
+    I: ['###', '.#.', '.#.', '.#.', '.#.', '.#.', '###'],
+    N: ['#...#', '##..#', '##..#', '#.#.#', '#..##', '#..##', '#...#'],
+    S: ['.####', '#....', '#....', '.###.', '....#', '....#', '####.'],
+    H: ['#...#', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
 }
-function drawMiniText(text, x, y, color) {
+function textWidth(text, font) {
+    return [...text].reduce((w, ch) => w + font[ch][0].length + 1, -1)
+}
+function drawPixelText(text, x, y, color, font) {
     for (const ch of text) {
-        const glyph = MINI_FONT[ch]
+        const glyph = font[ch]
         glyph.forEach((row, r) => {
             for (let c = 0; c < row.length; c++) if (row[c] === '#') rect(x + c, y + r, 1, 1, color)
         })
@@ -1182,23 +1239,32 @@ function drawMiniText(text, x, y, color) {
     }
 }
 
-// A small wooden signpost in front of the cabin
+// The FINISH signpost in front of the cabin: a red painted board with a gold frame and
+// cream letters (with a dark shadow so they're easy to read), on a candy-striped post,
+// with snow, a sprig of holly and a string of little lights along the bottom.
 function drawFinishSign(cx, base) {
-    const w = 30, h = 11, top = base - 24
-    rect(cx - 1, top + h, 3, 24 - h, '#5a361c')                     // post
-    rect(cx + 1, top + h, 1, 24 - h, '#3e2412')
-    rect(cx - 16, top - 1, w + 2, h + 2, '#3a2210')                 // board
-    rect(cx - 15, top, w, h, '#a0744b')
-    rect(cx - 15, top, w, 1, '#c49361')
-    rect(cx - 15, top + h - 1, w, 1, '#7a5536')
-    rect(cx - 13, top + 2, 1, 1, '#3a2210')                         // nails
-    rect(cx + 13, top + 2, 1, 1, '#3a2210')
-    drawMiniText('FINISH', cx - 12, top + 3, '#2a1a12')
-    rect(cx - 16, top - 2, w + 2, 2, '#f4f8fc')                      // snow on top
-    rect(cx - 12, top - 3, 6, 1, '#f4f8fc')
-    rect(cx + 4, top - 3, 8, 1, '#f4f8fc')
-    rect(cx - 17, top - 1, 1, 2, lightColor(0, 30))                  // a blinking light on each corner
-    rect(cx + 16, top - 1, 1, 2, lightColor(1, 30))
+    const tw = textWidth('FINISH', SIGN_FONT)
+    const w = tw + 10, h = 15, top = base - 30, left = cx - Math.floor(w / 2)
+    for (let y = top + h; y < base; y++) {                           // candy-striped post
+        rect(cx - 1, y, 3, 1, mod(y, 4) < 2 ? '#e02b2b' : '#f4f4f4')
+        rect(cx + 1, y, 1, 1, mod(y, 4) < 2 ? '#9c1c1c' : '#c3c3cf')
+    }
+    rect(left - 1, top - 1, w + 2, h + 2, '#3a1a0a')                 // outline
+    rect(left, top, w, h, '#c9a01e')                                  // gold frame
+    rect(left + 1, top + 1, w - 2, h - 2, '#9c1c1c')                  // red painted board
+    rect(left + 1, top + 1, w - 2, 1, '#b82424')
+    drawPixelText('FINISH', left + 5 + 1, top + 4 + 1, '#3a0c0c', SIGN_FONT)   // shadow
+    drawPixelText('FINISH', left + 5, top + 4, '#fff4d6', SIGN_FONT)
+    rect(left - 1, top - 2, w + 2, 2, '#f4f8fc')                      // snow on top
+    rect(left + 3, top - 3, 8, 1, '#f4f8fc')
+    rect(left + w - 12, top - 3, 9, 1, '#f4f8fc')
+    disc(left + 2, top - 1, 2, '#2f7a3f', '#1f5a2c')                  // holly leaves and berries
+    disc(left + 5, top - 2, 2, '#2f7a3f', '#1f5a2c')
+    rect(left + 3, top - 3, 1, 1, '#e02b2b')
+    rect(left + 4, top - 1, 1, 1, '#e02b2b')
+    for (let i = 2; i < w - 1; i += 4) {                              // little lights along the bottom
+        rect(left + i, top + h + 1, 1, 2, lightColor(i / 4, 24))
+    }
 }
 
 function drawDecorations() {
@@ -1276,6 +1342,16 @@ function drawPresents() {
 // Normally the shell is drawn before the elf. Once he steps into the doorway,
 // the shell is drawn after him instead, so he disappears behind the wall.
 
+// One icicle: widest at the top, tapering to a 1-pixel tip, with a shine on its left side.
+function drawIcicle(x, y, len, topW) {
+    for (let r = 0; r < len; r++) {
+        const w = Math.max(1, Math.round(topW * (1 - r / len) + 0.4))
+        const color = r < len * 0.3 ? '#e6f4ff' : r < len - 1 ? '#cfe6fa' : '#a9c8e6'
+        rect(x + Math.floor((topW - w) / 2), y + r, w, 1, color)
+        if (w > 1 && r < len * 0.6) rect(x + Math.floor((topW - w) / 2), y + r, 1, 1, '#ffffff')
+    }
+}
+
 function cabinGeometry() {
     const x = P(CABIN.x - scrollOffset)
     const base = GROUND_PX + 1
@@ -1308,27 +1384,61 @@ function roofY(g, px) {
     return Math.round(g.wallTop - 4 - (CABIN.roofHeight - 4) * Math.pow(1 - t, 1.4))
 }
 
-// Santa peeking out of the chimney. A little timeline: rise (20 frames), look left and
-// right (150 frames), sink (20 frames). Anything below the chimney's top is clipped away,
-// so he really looks like he's coming out of it.
-const santaPeek = { start: 150, length: 190 }
+// Santa in the chimney, as a little scene that plays once when the elf gets close:
+//   1. his head pops up (frames 0–20)
+//   2. he spots the elf and a "!" pops up over him (20–80)
+//   3. he ducks down (80–95)
+//   4. he dives in head first: his legs stick out upside down and kick while he
+//      wriggles down the chimney (100–230)
+// Anything below the chimney's top is clipped away, so he really goes inside it.
+const SANTA_LEGS = [                      // upside down: boots at the top, belt at the bottom
+    ['...KK......KK', '..KKKK....KKKK', '..KKKK....KKKK', '...KK......KK', '...WW......WW', '...RR......RR',
+     '...RR......RR', '....RR....RR', '....RR....RR', '.....RR..RR', '.....RRRRRR', '....RRRRRRRR',
+     '...KKKKYYKKKK', '...RRRRRRRRRR', '..RRRRRRRRRRRR'],
+    ['..KK.........KK', '.KKKK......KKKK', '.KKKK......KKKK', '..KK.......KK', '..WW.......WW', '...RR.....RR',
+     '...RR.....RR', '....RR...RR', '....RR...RR', '.....RR.RR', '.....RRRRRR', '....RRRRRRRR',
+     '...KKKKYYKKKK', '...RRRRRRRRRR', '..RRRRRRRRRRRR'],
+].map(f => f.map(row => row.padEnd(16, '.')))
+const SANTA_LEGS_COLORS = { K: '#1b1b1b', W: '#f4f4f4', R: '#d42a2a', Y: '#ffd23f' }
+
+const santaScene = { t: -1 }            // -1 = waiting for the elf; reset by startGame()
+const SANTA_TRIGGER = 380               // world units: how close the elf must get to the cabin
 
 function drawChimneySanta(cx, chTop) {
-    const t = frame - santaPeek.start
-    if (t < 0) return
-    if (t > santaPeek.length) {
-        santaPeek.start = frame + 180 + Math.floor(Math.random() * 240)  // next peek in 3–7 seconds
-        return
+    if (santaScene.t < 0) {
+        const elfX = player.position.x + scrollOffset
+        if (gameState === 'playing' && elfX > CABIN.x - SANTA_TRIGGER) santaScene.t = 0
+        else return
     }
-    const rise = Math.min(1, t / 20, (santaPeek.length - t) / 20)          // 0 → 1 → 0
-    const shown = Math.round(rise * 13)                                       // rows above the chimney
-    const lookLeft = Math.floor(t / 50) % 2 === 1
+    const t = santaScene.t++
+    if (t > 230) return                  // he's gone down the chimney
+
     ctx.save()
     ctx.beginPath()
     ctx.rect(0, 0, buffer.width, chTop + 1)   // only draw above the chimney's opening
     ctx.clip()
-    drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, lookLeft)
+    if (t < 95) {
+        const shown = t < 20 ? Math.round(t / 20 * 13) : t < 80 ? 13 : Math.round((95 - t) / 15 * 13)
+        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, true)   // looking towards the elf
+    } else if (t >= 100) {
+        const shown = t < 110 ? Math.round((t - 100) / 10 * 15) : Math.round(15 * (1 - (t - 110) / 120))
+        const kick = Math.floor(t / 6) % 2
+        drawSprite(SANTA_LEGS[kick], SANTA_LEGS_COLORS, cx - 8, chTop - shown)
+    }
     ctx.restore()
+
+    if (t >= 20 && t < 80) {                 // the "!" pops up with a little bounce
+        const pop = t < 26 ? 26 - t : 0
+        const ey = chTop - 13 - 14 + pop
+        rect(cx - 3, ey - 1, 7, 13, '#1b1b1b')
+        rect(cx - 2, ey, 5, 11, '#ffffff')
+        rect(cx - 1, ey + 1, 3, 6, '#d42a2a')
+        rect(cx - 1, ey + 8, 3, 2, '#d42a2a')
+    }
+    if (t >= 110 && t % 10 === 0) {           // puffs of soot and snow as he wriggles in
+        effects.push({ x: P(CABIN.x) + (cx - P(CABIN.x - scrollOffset)) + (Math.random() * 10 - 5), y: chTop - 2,
+            vx: Math.random() - 0.5, vy: -0.6, life: 30, gravity: 0.02, size: 2, color: Math.random() < 0.5 ? '#55515a' : '#f4f8fc' })
+    }
 }
 
 function drawCabinBack() {
@@ -1370,10 +1480,8 @@ function drawCabinBack() {
     rect(chX - 2, chTop, CH_W + 4, 1, '#a09ca6')
     disc(chX, chTop - 1, 3, '#f4f8fc', '#d6e6f4')               // snow heaped on the corners
     disc(chX + CH_W - 1, chTop - 1, 3, '#f4f8fc', '#d6e6f4')
-    for (let i = 1; i < CH_W + 3; i += 5) {                          // icicles
-        const len = 2 + Math.floor(hash(i * 5) * 3)
-        rect(chX - 2 + i, chTop + 3, 2, 1, '#cfe6fa')
-        rect(chX - 2 + i, chTop + 3, 1, len, '#cfe6fa')
+    for (let i = 0; i < CH_W + 3; i += 3) {                          // icicles
+        drawIcicle(chX - 2 + i, chTop + 3, 3 + Math.floor(hash(i * 5) * 4), 2)
     }
 
     for (let i = 0; i < 5; i++) {
@@ -1498,10 +1606,8 @@ function drawCabinShell() {
         rect(winX + 3, winY + wh - 2, 1, 1, '#e02b2b')           // berries
         rect(winX + 9, winY + wh - 3, 1, 1, '#e02b2b')
         rect(winX - 3, winY + wh - 4, ww + 6, 1, 'rgba(244, 248, 252, 0.9)') // snow on the boughs
-        for (let i = 1; i < ww + 3; i += 4) {                     // icicles under the flower box
-            const len = 2 + Math.floor(hash(wx + i * 7) * 3)
-            rect(winX - 2 + i, winY + wh + 4, 2, 1, '#cfe6fa')
-            rect(winX - 2 + i, winY + wh + 4, 1, len, '#cfe6fa')
+        for (let i = 0; i < ww + 3; i += 3) {                     // icicles under the flower box
+            drawIcicle(winX - 2 + i, winY + wh + 4, 3 + Math.floor(hash(wx + i * 7) * 4), 2)
         }
     })
 
@@ -1537,14 +1643,31 @@ function drawCabinShell() {
         rect(px, top, 1, snow, px < apexX ? '#f4f8fc' : '#d6e6f4')
         rect(px, top - 1, 1, 1, SNOW_TILE.outline)
         rect(px, top, 1, 1, '#ffffff')
-        if (t > 0.15 && mod(rel, 6) === 0 && hash(rel * 7 + 1) < 0.85) {  // big icicles along the eaves
-            const len = 3 + Math.floor(hash(rel * 13 + 3) * (3 + t * 6))   // longer towards the ends
-            rect(px, yb + scallop, 2, Math.ceil(len / 2), '#cfe6fa')
-            rect(px, yb + scallop, 1, len, '#cfe6fa')
-            rect(px, yb + scallop, 2, 1, '#ffffff')
-            rect(px, yb + scallop + len - 1, 1, 1, '#a9c8e6')
+        if (t > 0.1 && mod(rel, 6) === 0) {                  // big icicles, longer towards the ends
+            drawIcicle(px, yb + scallop, 6 + Math.floor(hash(rel * 13 + 3) * (4 + t * 9)), 3)
+        } else if (t > 0.1 && mod(rel, 6) === 5 && hash(rel * 7 + 1) < 0.8) {   // thin ones in between
+            drawIcicle(px, yb + scallop, 3 + Math.floor(hash(rel * 17) * 4), 1)
         }
         if (mod(rel, 6) === 3) rect(px, yb + 1, 2, 2, lightColor(Math.floor(rel / 6)))   // lights
+    }
+
+    // Extra strings of lights: down both corners, around the arched door, and in swags
+    // under the gable
+    for (let y = wallTop + 3, n = 0; y < base - 8; y += 6, n++) {
+        rect(x - 3, y, 2, 2, lightColor(n))
+        rect(x + W + 2, y, 2, 2, lightColor(n + 2))
+    }
+    for (let y = base - DH - 4, n = 0; y < base - 2; y += 4, n++) {
+        const span = doorSpan(g, y + 4) || doorSpan(g, y + 6)
+        if (!span) continue
+        rect(span[0] - 5, y, 2, 2, lightColor(n + 1))
+        rect(span[1] + 3, y, 2, 2, lightColor(n + 3))
+    }
+    rect(dx + g.archR - 1, base - DH - 5, 2, 2, lightColor(0))
+    for (let i = 0; i < W; i++) {
+        const sag = Math.round(Math.sin(Math.PI * mod(i, 22) / 22) * 3)
+        rect(x + i, wallTop - 2 + sag, 1, 1, '#2a1a12')
+        if (mod(i, 22) % 5 === 3) rect(x + i, wallTop - 1 + sag, 2, 2, lightColor(Math.floor(i / 5) + 1))
     }
 
     // Warm glow from the doorway on the wall around it
@@ -1735,6 +1858,7 @@ function startGame() {
     blocks = buildLevel()
     resetPresents()
     snowmen = SNOWMEN.map(s => ({ ...s, smashed: false }))
+    santaScene.t = -1
     effects = []
     scrollOffset = 0
     keys.left.pressed = false
@@ -1770,6 +1894,7 @@ const menuLights = document.getElementById('menu-lights')
 const finishTitle = document.getElementById('finish-title')
 const finishLights = document.getElementById('finish-lights')
 const finishArt = document.getElementById('finish-art')
+finishArt.height = Math.ceil(PRESENTS.length / 12) * 18 + 2   // enough rows for every present
 
 function drawMenuArt() {
     const step = Math.floor(frame / 16)
@@ -1785,14 +1910,17 @@ function drawMenuArt() {
     })
 }
 
-// Finish screen: one present per present in the level, bright if you found it, faded if not.
+// Finish screen: one present per present in the level, bright if you found it, faded if not,
+// laid out in rows of FINISH_ART_COLS.
+const FINISH_ART_COLS = 12
 function drawFinishArt() {
     const step = Math.floor(frame / 16)
     renderTo(finishArt, () => {
         ctx.clearRect(0, 0, finishArt.width, finishArt.height)
         presents.forEach((p, i) => {
             ctx.globalAlpha = p.collected ? 1 : 0.22
-            drawPresent(3 + i * 18, 2, p.collected ? step + i : 0, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
+            const col = i % FINISH_ART_COLS, row = Math.floor(i / FINISH_ART_COLS)
+            drawPresent(3 + col * 18, 2 + row * 18, p.collected ? step + i : 0, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
         })
         ctx.globalAlpha = 1
     })

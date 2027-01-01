@@ -99,6 +99,9 @@
         height: auto;
         image-rendering: pixelated;
     }
+    #finish-art {
+        width: min(657px, 92vw);          /* 3× its 219 pixels */
+    }
     #finish-title {
         width: min(552px, 92vw);          /* 3× its 184 pixels */
     }
@@ -139,7 +142,7 @@
     <canvas id="finish-lights" class="hanging-lights" width="300" height="16" aria-hidden="true"></canvas>
     <h1 class="visually-hidden">Merry Christmas!</h1>
     <canvas id="finish-title" class="title" width="184" height="60" aria-hidden="true"></canvas>
-    <canvas id="finish-art" class="menu-art" width="165" height="18" aria-hidden="true"></canvas>
+    <canvas id="finish-art" class="menu-art" width="219" height="38" aria-hidden="true"></canvas>
     <p id="finish-presents"></p>
     <p id="finish-time"></p>
     <button id="again-button">Play again</button>
