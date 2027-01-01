@@ -25,6 +25,9 @@ function resize() {
     scale = canvas.height / WORLD_HEIGHT
     buffer.width = Math.ceil(canvas.width / scale / PIXEL)
     buffer.height = WORLD_HEIGHT / PIXEL
+    document.querySelectorAll('.hanging-lights').forEach(lights => {
+        lights.width = Math.ceil(innerWidth / 4)
+    })
 }
 
 resize()
@@ -80,8 +83,43 @@ function drawSprite(rows, colors, x, y, flip = false) {
     })
 }
 
+// Santa's sleigh and reindeer, facing right (they fly left to right across the sky).
+const SLEIGH = [
+    '......WW............',
+    '.....WRRR...........',
+    '......RRRR..........',
+    '......WWWWW.........',
+    '......SSSKS.........',
+    '.nn..WWWWWW.........',
+    'nnnnRRWWWWRR........',
+    'nnn.RRRRRRRRS.......',
+    'kYkkkkkkkkkkkkkkkkY.',
+    'kRRRRRRRRRRRRRRRRRRk',
+    '.kRRRRYYYYYYRRRRRRk.',
+    '..kRRRRRRRRRRRRRRk..',
+    '...YYYYYYYYYYYYYYYY.',
+    '..Y...............YY',
+]
+const SLEIGH_COLORS = { W: '#f4f4f4', R: '#d42a2a', S: '#f5cba7', K: '#1b1b1b', k: '#3a1010', Y: '#ffd23f', n: '#8a5a32' }
+const REINDEER_TOP = [
+    '.........b.b',
+    '.........bbb',
+    '........kBBk',
+    '.......kBBBN',
+    'kBBBBBBBBBk.',
+    'BBBBBBBBBk..',
+    'kBBBBBBBBk..',
+]
+const REINDEER = [                                    // two gallop frames
+    [...REINDEER_TOP, '.kB....kB...', '.k......k...'],
+    [...REINDEER_TOP, 'kB......kB..', 'k........k..'],
+]
+const REINDEER_COLORS = { B: '#8a5a32', b: '#e0cf9a', k: '#3a2414', N: '#1b1b1b' }
+const RUDOLPH_COLORS = { ...REINDEER_COLORS, N: '#ff3b3b' }  // the lead reindeer's red nose
+
 const LIGHT_COLORS = ['#ff3b3b', '#3bff6b', '#ffd23f', '#3bb6ff']
-const lightColor = (i, speed = 20) => LIGHT_COLORS[(i + Math.floor(frame / speed)) % LIGHT_COLORS.length]
+const mod = (a, n) => ((a % n) + n) % n   // remainder that is never negative
+const lightColor = (i, speed = 20) => LIGHT_COLORS[mod(Math.floor(i) + Math.floor(frame / speed), LIGHT_COLORS.length)]
 
 // =====================================================================
 //  SPRITES
@@ -322,6 +360,56 @@ function drawSky() {
     rect(mx - 4, my - 3, 2, 2, '#d8d0a8')
     rect(mx + 2, my + 2, 3, 2, '#cfc79c')
     rect(mx - 1, my + 5, 2, 1, '#d8d0a8')
+}
+
+// Santa flies across the sky now and then. `sleigh.next` is the frame he next appears;
+// while he's flying, `sleigh.x` moves right each frame and he leaves a trail of sparkles.
+const sleigh = { active: false, x: 0, y: 0, next: 360 }
+let sleighTrail = []
+
+// Draws a 1-pixel line between two points (used for the reins).
+function pixelLine(x0, y0, x1, y1, color) {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+    for (let i = 0; i <= steps; i++) {
+        const t = steps ? i / steps : 0
+        rect(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), 1, 1, color)
+    }
+}
+
+function drawSleigh() {
+    if (!sleigh.active && frame >= sleigh.next) {
+        sleigh.active = true
+        sleigh.x = -70
+        sleigh.y = 28 + Math.floor(Math.random() * 45)
+    }
+    if (sleigh.active) {
+        sleigh.x += 0.7
+        const sx = Math.round(sleigh.x)
+        const bob = k => Math.round(Math.sin(frame * 0.08 + k) * 1.5)
+        const sy = sleigh.y + bob(0)
+        const d2 = { x: sx + 24, y: sleigh.y - 3 + bob(1.2) }   // second reindeer
+        const d1 = { x: sx + 40, y: sleigh.y - 5 + bob(2.4) }   // Rudolph, in front
+        const gallop = Math.floor(frame / 8) % 2
+
+        pixelLine(sx + 12, sy + 7, d2.x + 6, d2.y + 5, '#5a361c')  // reins
+        pixelLine(d2.x + 10, d2.y + 5, d1.x + 2, d1.y + 5, '#5a361c')
+        drawSprite(SLEIGH, SLEIGH_COLORS, sx, sy)
+        drawSprite(REINDEER[gallop], REINDEER_COLORS, d2.x, d2.y)
+        drawSprite(REINDEER[1 - gallop], RUDOLPH_COLORS, d1.x, d1.y)
+        disc(d1.x + 12, d1.y + 3, 2, 'rgba(255, 80, 80, 0.3)')    // glowing nose
+
+        if (frame % 3 === 0) sleighTrail.push({ x: sx + 1, y: sy + 12, life: 45 })
+        if (sleigh.x > buffer.width + 10) {
+            sleigh.active = false
+            sleigh.next = frame + 1200 + Math.floor(Math.random() * 1800)  // again in 20–50 seconds
+        }
+    }
+    sleighTrail.forEach(p => {
+        p.life--
+        p.y += 0.05
+        if (p.life % 6 < 4) rect(Math.round(p.x - (45 - p.life) * 0.1), Math.round(p.y), 1, 1, p.life > 25 ? '#ffe9a0' : 'rgba(255, 233, 160, 0.5)')
+    })
+    sleighTrail = sleighTrail.filter(p => p.life > 0)
 }
 
 // Background layers, Terraria-style: each layer further away is hazier (closer to the
@@ -599,10 +687,14 @@ class Block {
             if (seg % 4 === 0 && seg !== 0) {                         // a bulb every 4 pixels between brackets
                 rect(x + i, y + 7 + sag, 2, 2, lightColor(Math.floor(i / 4)))
                 rect(x + i, y + 7 + sag, 1, 1, 'rgba(255, 255, 255, 0.6)')
-            } else if (seg > 1 && seg < 15 && seg % 4 === 2 && hash(seed + i) < 0.5) {
-                const len = 1 + Math.floor(hash(seed + i * 5) * 3)   // icicle hanging from the plank
+            } else if (seg > 1 && seg < 15 && seg % 4 !== 1 && seg % 4 !== 3 && hash(seed + i) < 0.75) {
+                // Icicles hanging from the plank: most thin, some wide at the top
+                const len = 1 + Math.floor(hash(seed + i * 5) * 4)
+                const wide = hash(seed + i * 11) < 0.3
+                rect(x + i, y + 6, wide ? 2 : 1, Math.min(2, len), '#cfe6fa')
                 rect(x + i, y + 6, 1, len, '#cfe6fa')
                 rect(x + i, y + 6, 1, 1, '#ffffff')
+                rect(x + i, y + 5 + len, 1, 1, '#a9c8e6')          // darker tip
             }
         }
     }
@@ -916,6 +1008,9 @@ function drawCabinShell() {
         rect(winX + 3, winY + wh - 2, 1, 1, '#e02b2b')           // berries
         rect(winX + 9, winY + wh - 3, 1, 1, '#e02b2b')
         rect(winX - 3, winY + wh - 4, ww + 6, 1, 'rgba(244, 248, 252, 0.9)') // snow on the boughs
+        for (let i = 0; i < ww + 4; i += 2) {                     // icicles under the flower box
+            if (hash(wx * 31 + i) < 0.6) rect(winX - 2 + i, winY + wh + 4, 1, 1 + Math.floor(hash(wx + i * 7) * 3), '#cfe6fa')
+        }
     })
 
     // Wreath above the door, and a glowing lantern beside it
@@ -935,20 +1030,27 @@ function drawCabinShell() {
     // Roof: a carved wooden edge with scalloped trim, a thick lumpy layer of snow,
     // lights strung along the edge and icicles under the eaves. Drawn column by column
     // so every part follows the swooping curve.
+    // Every pattern below uses `rel` (the column counted from the cabin's left wall), not the
+    // screen column, so the snow lumps, lights and icicles stay put when the camera moves.
     for (let px = apexX - half; px <= apexX + half; px++) {
+        const rel = px - x
         const yb = roofY(g, px)
         const t = Math.abs(px - apexX) / half
         rect(px, yb - 4, 1, 4, '#5a361c')                                 // wooden barge board
         rect(px, yb - 4, 1, 1, '#7a4e2a')
-        const scallop = Math.round(2 * Math.sin(Math.PI * (((px % 6) + 6) % 6) / 6))
+        const scallop = Math.round(2 * Math.sin(Math.PI * mod(rel, 6) / 6))
         if (scallop > 0) rect(px, yb, 1, scallop, '#3a2210')              // carved trim
-        const snow = 5 + Math.round(1.5 + Math.sin(px * 0.35) * 1.2 + Math.sin(px * 0.13) * 0.8) // lumpy snow
+        const snow = 5 + Math.round(1.5 + Math.sin(rel * 0.35) * 1.2 + Math.sin(rel * 0.13) * 0.8) // lumpy snow
         const top = yb - 4 - snow
         rect(px, top, 1, snow, px < apexX ? '#f4f8fc' : '#d6e6f4')
         rect(px, top - 1, 1, 1, SNOW_TILE.outline)
         rect(px, top, 1, 1, '#ffffff')
-        if (t > 0.45 && hash(px * 7) < 0.3) rect(px, yb + scallop, 1, 1 + Math.floor(hash(px * 13) * 4), '#d6ecff') // icicles
-        if (((px % 6) + 6) % 6 === 3) rect(px, yb + 1, 2, 2, lightColor(Math.floor(px / 6)))   // lights
+        if (t > 0.15 && mod(rel, 6) !== 3 && hash(rel * 7 + 1) < 0.6) {  // icicles all along the eaves
+            const len = 1 + Math.floor(hash(rel * 13 + 3) * (2 + t * 5))   // longer towards the ends
+            rect(px, yb + scallop, 1, len, '#cfe6fa')
+            rect(px, yb + scallop, 1, 1, '#ffffff')
+        }
+        if (mod(rel, 6) === 3) rect(px, yb + 1, 2, 2, lightColor(Math.floor(rel / 6)))   // lights
     }
 
     // Warm glow from the doorway on the wall around it
@@ -1106,9 +1208,13 @@ document.getElementById('again-button').addEventListener('click', startGame)
 //  MENU DECORATIONS
 //  The menu screens are HTML, but their little pixel pictures reuse the game's own
 //  drawing code: renderTo() points the helpers at a small <canvas> in the menu.
-//  The hanging light garlands are SVG built by code (curves are easy in SVG).
+//  The titles and the hanging lights are pixel canvases too, so the whole menu stays pixel art.
 // =====================================================================
 const menuArt = document.getElementById('menu-art')
+const menuTitle = document.getElementById('menu-title')
+const menuLights = document.getElementById('menu-lights')
+const finishTitle = document.getElementById('finish-title')
+const finishLights = document.getElementById('finish-lights')
 const finishArt = document.getElementById('finish-art')
 
 function drawMenuArt() {
@@ -1138,44 +1244,65 @@ function drawFinishArt() {
     })
 }
 
-// Builds a garland of pine with light bulbs hanging from it, as a row of curved swags.
-function buildGarland(svg) {
-    const anchors = [0, 200, 400, 600, 800, 1000], top = 10, sag = 52
-    const colors = ['#ff3b3b', '#3bff6b', '#ffd23f', '#3bb6ff', '#ff7bd5']
-    let path = '', bulbs = '', bows = '', n = 0
-    for (let a = 0; a < anchors.length - 1; a++) {
-        const x0 = anchors[a], x1 = anchors[a + 1], cx = (x0 + x1) / 2, cy = top + sag * 2
-        path += `M${x0} ${top} Q${cx} ${cy} ${x1} ${top} `
-        for (const t of [0.14, 0.32, 0.5, 0.68, 0.86]) {
-            // Point on the curve (quadratic Bézier formula)
-            const x = (1 - t) ** 2 * x0 + 2 * t * (1 - t) * cx + t * t * x1
-            const y = (1 - t) ** 2 * top + 2 * t * (1 - t) * cy + t * t * top
-            const color = colors[n % colors.length]
-            bulbs += `<g class="bulb" style="animation-delay:${-(n * 0.37).toFixed(2)}s" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
-                <circle cx="0" cy="22" r="15" fill="${color}" opacity="0.28"/>
-                <line x1="0" y1="0" x2="0" y2="7" stroke="#1b1b1b" stroke-width="2"/>
-                <rect x="-4" y="6" width="8" height="6" rx="1" fill="#8a8f98"/>
-                <rect x="-4" y="6" width="3" height="6" fill="#b3b8c2"/>
-                <ellipse cx="0" cy="21" rx="6" ry="10" fill="${color}"/>
-                <ellipse cx="-2" cy="17" rx="1.6" ry="3.2" fill="#ffffff" opacity="0.75"/>
-            </g>`
-            n++
-        }
-        if (a > 0) bows += `<g transform="translate(${x0} ${top})">
-            <path d="M0 0 L-14 -8 L-14 8 Z M0 0 L14 -8 L14 8 Z" fill="#c62828"/>
-            <path d="M-2 2 L-8 22 L-3 20 Z M2 2 L8 22 L3 20 Z" fill="#a31f1f"/>
-            <circle r="4" fill="#e53935"/>
-        </g>`
-    }
-    svg.setAttribute('viewBox', '0 0 1000 150')
-    svg.setAttribute('preserveAspectRatio', 'xMidYMin slice')
-    svg.innerHTML = `
-        <path d="${path}" fill="none" stroke="#123a20" stroke-width="18" stroke-linecap="round"/>
-        <path d="${path}" fill="none" stroke="#24602f" stroke-width="13" stroke-dasharray="2 3"/>
-        <path d="${path}" fill="none" stroke="#3f8f4c" stroke-width="7" stroke-dasharray="1 4"/>
-        ${bulbs}${bows}`
+// One pixel light bulb hanging below a wire point: a grey cap, a coloured bulb, a shine,
+// and a soft glow when it's lit. `i` picks the colour and the blink timing.
+function drawBulb(x, y, i) {
+    const on = mod(i + Math.floor(frame / 25), 3) !== 0          // each bulb is off 1/3 of the time
+    const color = LIGHT_COLORS[mod(i, LIGHT_COLORS.length)]
+    if (on) rect(x - 1, y + 1, 4, 5, `${color}33`)                 // soft glow (the colour at 20% opacity)
+    rect(x, y + 1, 2, 1, '#8a8f98')
+    rect(x, y + 2, 2, 3, on ? color : '#3a3f4a')
+    if (on) rect(x, y + 2, 1, 1, '#ffffff')
 }
-document.querySelectorAll('.garland').forEach(buildGarland)
+
+// A string of lights hanging across the top of a menu screen in drooping swags.
+function drawHangingLights(canvas) {
+    renderTo(canvas, () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        const swag = 48
+        for (let x = 0; x < canvas.width; x++) {
+            const y = 2 + Math.round(Math.sin(Math.PI * mod(x, swag) / swag) * 9)  // droops between pins
+            rect(x, y, 1, 1, '#2a1a12')
+            if (mod(x, swag) === 0) {                                              // a red bow at each pin
+                rect(x - 2, 0, 2, 2, '#c62828')
+                rect(x + 1, 0, 2, 2, '#c62828')
+                rect(x, 1, 1, 2, '#e53935')
+            } else if (mod(x, 6) === 3) {
+                drawBulb(x, y, Math.floor(x / 6))
+            }
+        }
+    })
+}
+
+// A pixel title with a string of lights wrapped around it. The wire runs around the
+// text in a loop and sags between "pins", and bulbs hang from it.
+function drawLitTitle(canvas, lines) {
+    renderTo(canvas, () => {
+        const W = canvas.width, H = canvas.height
+        ctx.clearRect(0, 0, W, H)
+        ctx.font = '16px "Press Start 2P", monospace'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'top'
+        const lineH = 20
+        const textTop = Math.round((H - lines.length * lineH) / 2) + 2
+        lines.forEach((line, n) => {
+            const ty = textTop + n * lineH
+            ctx.fillStyle = '#1b5e20'; ctx.fillText(line, W / 2 + 2, ty + 2)   // stacked shadows
+            ctx.fillStyle = '#c62828'; ctx.fillText(line, W / 2 + 1, ty + 1)
+            ctx.fillStyle = '#f4f4f4'; ctx.fillText(line, W / 2, ty)
+        })
+
+        // Walk around a rectangle just outside the text; the top and bottom edges sag.
+        const left = 3, right = W - 4, top = 3, bottom = H - 8
+        const points = []
+        for (let x = left; x <= right; x++) points.push([x, top + Math.round(Math.sin(Math.PI * mod(x - left, 24) / 24) * 3)])
+        for (let y = top; y <= bottom; y++) points.push([right, y])
+        for (let x = right; x >= left; x--) points.push([x, bottom + Math.round(Math.sin(Math.PI * mod(x - left, 24) / 24) * 3)])
+        for (let y = bottom; y >= top; y--) points.push([left, y])
+        points.forEach(([x, y]) => rect(x, y, 1, 1, '#2a1a12'))
+        points.forEach(([x, y], i) => { if (i % 7 === 3) drawBulb(x, y, Math.floor(i / 7)) })
+    })
+}
 
 // =====================================================================
 //  GAME LOOP
@@ -1186,6 +1313,7 @@ function animate() {
 
     // 1. Draw the scene into the small pixel buffer, back to front
     drawSky()
+    drawSleigh()
     drawFarHills()
     drawNearHills()
     drawTrees()
@@ -1210,8 +1338,16 @@ function animate() {
     drawEffects()
     drawSnow() // last, so snow falls in front of everything
 
-    if (gameState === 'menu') drawMenuArt()
-    if (gameState === 'finished') drawFinishArt()
+    if (gameState === 'menu') {
+        drawHangingLights(menuLights)
+        drawLitTitle(menuTitle, ['ELF RUN'])
+        drawMenuArt()
+    }
+    if (gameState === 'finished') {
+        drawHangingLights(finishLights)
+        drawLitTitle(finishTitle, ['MERRY', 'CHRISTMAS!'])
+        drawFinishArt()
+    }
 
     // 2. Stretch the buffer onto the real canvas without smoothing → crisp pixels
     c.setTransform(1, 0, 0, 1, 0, 0)

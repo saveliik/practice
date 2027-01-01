@@ -83,20 +83,32 @@
         translate: 3px 3px;
         box-shadow: 0 0 0 4px #f4f4f4, 0 0 0 8px #1b1b1b;
     }
-    /* Garland of pine with hanging bulbs across the top (built by buildGarland in index.js) */
-    .garland {
+    /* Pixel canvases drawn by index.js: lights hanging along the top, and titles
+       wrapped in lights. image-rendering: pixelated keeps every pixel a crisp square. */
+    .hanging-lights {
         position: absolute;
         top: 0;
         left: 0;
         width: 100%;
-        height: 150px;
+        height: 64px;
+        image-rendering: pixelated;
         pointer-events: none;
     }
-    .garland .bulb {
-        animation: twinkle 2.4s ease-in-out infinite;
+    .title {
+        width: min(408px, 90vw);          /* 3× the canvas's 136 pixels */
+        height: auto;
+        image-rendering: pixelated;
     }
-    @keyframes twinkle {
-        50% { opacity: 0.35; }
+    #finish-title {
+        width: min(552px, 92vw);          /* 3× its 184 pixels */
+    }
+    /* Keeps the title text readable for screen readers while the canvas shows it */
+    .visually-hidden {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
     }
     /* Little pixel-art scenes drawn by the game code, scaled up with crisp pixels */
     .menu-art {
@@ -104,25 +116,8 @@
         height: auto;
         image-rendering: pixelated;
     }
-    /* A snowy ledge along the bottom of the menu */
-    .screen::after {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        height: 18px;
-        background:
-            radial-gradient(circle at 12px 18px, #f4f8fc 11px, transparent 12px) 0 0 / 24px 18px repeat-x,
-            linear-gradient(#f4f8fc, #f4f8fc) 0 10px / 100% 8px no-repeat;
-        opacity: 0.9;
-        pointer-events: none;
-    }
     .screen .sub {
         color: #9fb6d8;
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .garland .bulb { animation: none; }
     }
     .hidden {
         display: none;
@@ -131,8 +126,9 @@
 <canvas></canvas>
 
 <div id="menu" class="screen">
-    <svg class="garland" aria-hidden="true"></svg>
-    <h1>Elf Run</h1>
+    <canvas id="menu-lights" class="hanging-lights" width="300" height="16" aria-hidden="true"></canvas>
+    <h1 class="visually-hidden">Elf Run</h1>
+    <canvas id="menu-title" class="title" width="136" height="40" aria-hidden="true"></canvas>
     <canvas id="menu-art" class="menu-art" width="112" height="26" aria-hidden="true"></canvas>
     <p>Help the elf through the snowy woods, grab the spinning presents, and get home to the cabin.</p>
     <p class="sub">A / D to move, W to jump</p>
@@ -140,8 +136,9 @@
 </div>
 
 <div id="finish" class="screen hidden">
-    <svg class="garland" aria-hidden="true"></svg>
-    <h1>Merry Christmas!</h1>
+    <canvas id="finish-lights" class="hanging-lights" width="300" height="16" aria-hidden="true"></canvas>
+    <h1 class="visually-hidden">Merry Christmas!</h1>
+    <canvas id="finish-title" class="title" width="184" height="60" aria-hidden="true"></canvas>
     <canvas id="finish-art" class="menu-art" width="165" height="18" aria-hidden="true"></canvas>
     <p id="finish-presents"></p>
     <p id="finish-time"></p>
