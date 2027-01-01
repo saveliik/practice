@@ -195,6 +195,17 @@ const ELF_WALK = [
 const ELF_JUMP = [...ELF_BODY, ...LEGS_APART]
 const ELF_HAT_ROWS = 5
 
+// Extra poses for slipping into a snowman's snow pile:
+// lying flat (the standing sprite turned 90°, head towards the back) and sitting up.
+function rotateLeft(rows) {            // turns a sprite a quarter turn anticlockwise
+    const w = rows[0].length
+    return Array.from({ length: w }, (_, i) => rows.map(row => row[w - 1 - i]).join(''))
+}
+const ELF_LYING = rotateLeft(ELF_STAND)                   // 20 wide × 15 tall
+const ELF_SIT = [...ELF_BODY.slice(0, 15), '..kRWRWRWBBBBk.', '..kkkkkkkkkkkk.']
+const FALL_CAPTIONS = ['WHOA!', 'OOF!', 'AAAH!', 'EEK!', 'WAAH!']
+const STUN_LENGTH = 150      // frames: lie 0–55, sit up 55–80, stand and brush off 80–150
+
 const CANDY_CANE = [
     '..kkk..',
     '.kRWRk.',
@@ -565,32 +576,54 @@ function drawMountainLayer(speed, baseH, octaves, colors, snowLine) {
     }
 }
 
+// Background, back to front: distant hazy peaks → snowy mountains → forested hills →
+// nearer hills with pine silhouettes. Further layers are hazier and move slower.
 function drawFarHills() {
-    drawMountainLayer(0.06, 80,
-        [[1 / 160, 62, 0.3], [1 / 61, 22, 0.7], [1 / 23, 8, 0.1], [1 / 9, 3, 0.5]],
-        { lit: '#314d76', mid: '#2a4266', shade: '#233757', snowLit: '#9bb3d4', snowMid: '#7f98bd', snowShade: '#5f7aa0', edge: '#bccde4' }, 118)
-    drawMountainLayer(0.12, 50,
-        [[1 / 120, 48, 0.55], [1 / 44, 18, 0.2], [1 / 17, 6, 0.9], [1 / 7, 2, 0.35]],
-        { lit: '#26426b', mid: '#20385d', shade: '#1a2f50', snowLit: '#87a1c4', snowMid: '#6b85ab', snowShade: '#4f6a90', edge: '#a9bdd9' }, 86)
+    drawMountainLayer(0.03, 92,
+        [[1 / 260, 48, 0.1], [1 / 95, 12, 0.5], [1 / 33, 3, 0.2]],
+        { lit: '#3a5580', mid: '#344d76', shade: '#2e456b', snowLit: '#a9bedb', snowMid: '#93aacc', snowShade: '#7b93b8', edge: '#c6d4e8' }, 122)
+    drawMountainLayer(0.06, 66,
+        [[1 / 190, 62, 0.3], [1 / 70, 15, 0.7], [1 / 26, 4, 0.1]],
+        { lit: '#2f4a72', mid: '#29426a', shade: '#22385c', snowLit: '#98b0d2', snowMid: '#7f98bd', snowShade: '#5f7aa0', edge: '#bccde4' }, 104)
+    ;[[0.05, 34], [0.08, 22]].forEach(([a, h]) => rect(0, GROUND_PX - 30 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`)) // mist
 
-    // Mist lying at the foot of the mountains (see-through bands, thicker lower down)
-    ;[[0.05, 30], [0.08, 20], [0.1, 12]].forEach(([a, h]) => rect(0, GROUND_PX - h, buffer.width, h, `rgba(150, 175, 215, ${a})`))
-
-    const off = P(scrollOffset * 0.2)
+    // Rolling hills covered in forest, with a few snowy clearings
+    const off = P(scrollOffset * 0.14)
+    const hillTop = wx => GROUND_PX - 46 - Math.round(Math.sin(wx * 0.012) * 12 + Math.sin(wx * 0.037 + 2) * 5)
     for (let x = 0; x < buffer.width; x++) {
-        const wx = x + off
-        const h = 34 + Math.round(Math.sin(wx * 0.03) * 10 + Math.sin(wx * 0.11) * 4)
+        const top = hillTop(x + off)
+        rect(x, top, 1, GROUND_PX - top, '#1d3556')
+        rect(x, top, 1, 1, '#456490')
+    }
+    const first = Math.floor(off / 3) * 3 - 9
+    for (let tx = first; tx < off + buffer.width + 9; tx += 3) {
+        if (hash(tx * 3 + 7) < 0.22) continue                       // clearing
+        const h = 6 + Math.floor(hash(tx) * 9)
+        const sx = tx - off + Math.floor(hash(tx * 5) * 2)
+        const base = hillTop(tx) + 4
+        for (let r = 0; r < h; r++) {
+            const hw = Math.floor(r * 0.4)
+            rect(sx - hw, base - h + r, hw * 2 + 1, 1, '#14294a')
+            if (r % 3 === 2) rect(sx - hw, base - h + r, 1, 1, '#4d6d98') // snow on the branch tips
+        }
+    }
+    ;[[0.06, 18]].forEach(([a, h]) => rect(0, GROUND_PX - 20 - h, buffer.width, h, `rgba(150, 175, 215, ${a})`))
+
+    const off2 = P(scrollOffset * 0.2)
+    for (let x = 0; x < buffer.width; x++) {
+        const wx = x + off2
+        const h = 30 + Math.round(Math.sin(wx * 0.03) * 8 + Math.sin(wx * 0.11) * 3)
         rect(x, GROUND_PX - h, 1, h, '#1a3050')
         rect(x, GROUND_PX - h, 1, 1, '#2d4a70')
     }
-    const off2 = P(scrollOffset * 0.35)
+    const off3 = P(scrollOffset * 0.35)
     FAR_TREES.forEach(t => {
-        const cx = P(t.x) - off2
+        const cx = P(t.x) - off3
         if (cx < -10 || cx > buffer.width + 10) return
         for (let r = 0; r < t.height; r++) {
             const hw = Math.floor(r * 0.35) + (r % 4 === 3 ? 0 : 1)
             rect(cx - hw, GROUND_PX - 14 - t.height + r, hw * 2 + 1, 1, '#18344f')
-            if (r % 4 === 3) rect(cx - hw, GROUND_PX - 14 - t.height + r, 1, 1, '#35557c') // snow on branch tips
+            if (r % 4 === 3) rect(cx - hw, GROUND_PX - 14 - t.height + r, 1, 1, '#35557c')
         }
     })
 }
@@ -694,6 +727,95 @@ function drawTreeLights(cx, base, height, index, star) {
     }
 }
 
+// More life in the decorated-tree layer: bushes, little pines, snowy rocks, stumps,
+// fences, glowing lamp posts and presents under some of the trees. They share the
+// trees' half-speed parallax, so they sit on the same snowy ground.
+const PROP_TYPES = ['bush', 'bush', 'smallpine', 'rock', 'stump', 'fence', 'lamp', 'bush', 'smallpine']
+const PROPS = Array.from({ length: 60 }, (_, i) => ({
+    x: i * 80 + Math.floor(hash(i + 1500) * 50),
+    type: PROP_TYPES[Math.floor(hash(i + 1600) * PROP_TYPES.length)],
+    seed: i
+}))
+
+function drawProp(p, cx, base) {
+    const s = p.seed
+    switch (p.type) {
+        case 'bush':
+            disc(cx - 4, base - 3, 4, '#1f5a3a', '#154630')
+            disc(cx + 3, base - 4, 5, '#236340', '#174a32')
+            disc(cx + 9, base - 2, 3, '#1f5a3a', '#154630')
+            ellipse(cx + 1, base - 8, 6, 1, '#eef5fb')          // snow on top
+            ellipse(cx - 4, base - 6, 3, 1, '#eef5fb')
+            if (hash(s * 3) < 0.6) { rect(cx - 2, base - 4, 1, 1, '#e02b2b'); rect(cx + 5, base - 3, 1, 1, '#e02b2b') } // berries
+            break
+        case 'smallpine': {
+            const h = 14 + Math.floor(hash(s * 7) * 8)
+            for (let r = 0; r < h; r++) {
+                const hw = Math.floor(r * 0.45) - (r % 4 === 3 ? 1 : 0)
+                rect(cx - hw, base - h + r, hw, 1, '#2a6e44')
+                rect(cx, base - h + r, hw + 1, 1, '#1a5034')
+                if (r % 4 === 2) { rect(cx - hw, base - h + r, 2, 1, '#eef5fb'); rect(cx + hw - 1, base - h + r, 2, 1, '#c9dbea') }
+            }
+            rect(cx - 1, base, 2, 2, '#5a3a22')
+            break
+        }
+        case 'rock':
+            disc(cx, base - 3, 5, '#6e6e78', '#55555e')
+            disc(cx + 6, base - 1, 3, '#7d7d86', '#5f5f68')
+            ellipse(cx - 1, base - 7, 4, 1, '#f4f8fc')
+            break
+        case 'stump':
+            rect(cx - 4, base - 6, 8, 6, '#6a3f22')
+            rect(cx + 1, base - 6, 3, 6, '#4a2c16')
+            ellipse(cx, base - 7, 4, 1, '#f4f8fc')
+            rect(cx - 6, base - 1, 3, 1, '#5a361c')              // a root
+            break
+        case 'fence':
+            for (let i = 0; i < 4; i++) {
+                rect(cx - 9 + i * 6, base - 10, 2, 10, '#7a4a28')
+                rect(cx - 9 + i * 6, base - 11, 2, 1, '#f4f8fc')
+            }
+            rect(cx - 10, base - 8, 22, 1, '#8a5a32')
+            rect(cx - 10, base - 4, 22, 1, '#8a5a32')
+            rect(cx - 10, base - 9, 22, 1, '#eef5fb')           // snow on the top rail
+            break
+        case 'lamp': {
+            const flicker = Math.floor((frame + s * 13) / 7) % 3
+            disc(cx, base - 24, 8, 'rgba(255, 210, 120, 0.12)')  // glow
+            rect(cx, base - 22, 1, 22, '#1b1b1b')                 // post
+            rect(cx - 1, base - 2, 3, 2, '#1b1b1b')
+            rect(cx - 2, base - 27, 5, 5, '#1b1b1b')              // lantern
+            rect(cx - 1, base - 26, 3, 3, ['#ffd23f', '#ffe27a', '#ffc21f'][flicker])
+            rect(cx - 3, base - 28, 7, 1, '#f4f8fc')              // snow on its roof
+            rect(cx + 1, base - 20, 4, 1, '#c62828')              // a little ribbon
+            rect(cx + 3, base - 19, 1, 2, '#a31f1f')
+            break
+        }
+    }
+}
+
+// Presents piled under some of the trees
+function drawGiftsUnder(cx, base, index) {
+    const pals = PRESENT_PALETTES
+    for (let i = 0; i < 3; i++) {
+        if (hash(index * 11 + i) < 0.35) continue
+        const w = 5 + Math.floor(hash(index * 5 + i) * 3), h = 4 + Math.floor(hash(index * 9 + i) * 2)
+        const gx = cx - 10 + i * 7, pal = pals[(index + i) % pals.length]
+        rect(gx - 1, base - h - 1, w + 2, h + 1, pal.outline)
+        rect(gx, base - h, w, h, pal.box)
+        rect(gx + Math.floor(w / 2), base - h, 1, h, pal.ribbon)
+        rect(gx, base - h + 1, w, 1, pal.ribbon)
+    }
+}
+
+function drawProps() {
+    PROPS.forEach(p => {
+        const cx = P(p.x - scrollOffset * 0.5)
+        if (cx < -30 || cx > buffer.width + 30) return
+        drawProp(p, cx, GROUND_PX - 7)
+    })
+}
+
 function drawTrees() {
     TREES.forEach((tree, i) => {
         const cx = P(tree.x - scrollOffset * 0.5)
@@ -701,6 +823,7 @@ function drawTrees() {
         const base = GROUND_PX - 8
         ctx.drawImage(treeImage(i, tree.height), cx - TREE_CANVAS_W / 2, base - tree.height - 8)
         drawTreeLights(cx, base, tree.height, i, tree.star)
+        if (hash(i + 2000) < 0.4) drawGiftsUnder(cx, base + 4, i)
     })
 }
 
@@ -723,15 +846,46 @@ function drawSnow() {
     })
 }
 
-// Brown glow in each pit: drawn as solid bands (pixel-art style), strongest at the bottom.
+// The pits are lined with sharp candy-cane spikes: mostly snapped-off shards with
+// jagged tops, some with sharp points, a few whole canes with their hook. Positions
+// come from the pit's world position, so they stay put as the camera moves.
+function drawCandySpike(x, bottom, h, kind, seed) {
+    const top = bottom - h
+    for (let r = 0; r < h; r++) {
+        const y = top + r
+        const w = kind === 'point' && r < 3 ? r + 1 : 3          // a point narrows to 1 pixel
+        const inset = Math.floor((3 - w) / 2)
+        for (let c = 0; c < w; c++) {
+            const stripe = mod(y + x + c + seed, 4) < 2            // diagonal red and white stripes
+            let color = stripe ? '#e02b2b' : '#f4f4f4'
+            if (w === 3 && c === 2) color = stripe ? '#9c1c1c' : '#c3c3cf'   // shaded right side
+            rect(x + inset + c, y, 1, 1, color)
+        }
+    }
+    if (kind === 'broken') {                                       // jagged snapped-off top
+        rect(x, top - 1, 1, 1, '#f4f4f4')
+        rect(x + 2, top - 2, 1, 2, '#e02b2b')
+        rect(x + 1, top, 1, 1, '#ffd6d6')
+    } else if (kind === 'hook') {                                  // a whole cane with its hook
+        rect(x - 1, top - 2, 3, 2, '#e02b2b')
+        rect(x - 3, top - 2, 2, 1, '#f4f4f4')
+        rect(x - 4, top - 1, 1, 2, '#e02b2b')
+        rect(x - 4, top + 1, 1, 1, '#f4f4f4')
+    }
+}
+
 function drawPits() {
-    const alphas = [0.1, 0.22, 0.36, 0.5, 0.66, 0.82]
-    const depth = buffer.height - GROUND_PX
-    const bandH = Math.ceil(depth / alphas.length)
     PITS.forEach(pit => {
-        const x = P(pit.x - scrollOffset)
-        const w = P(pit.width)
-        alphas.forEach((a, i) => rect(x, GROUND_PX + i * bandH, w, bandH, `rgba(110, 60, 20, ${a})`))
+        const x0 = P(pit.x - scrollOffset), w = P(pit.width)
+        if (x0 + w < 0 || x0 > buffer.width) return
+        const seed = P(pit.x)
+        rect(x0, GROUND_PX + 4, w, buffer.height - GROUND_PX - 4, 'rgba(30, 12, 24, 0.45)') // deep shadow
+        for (let i = 1; i < w - 3; i += 4) {
+            const r = hash(seed + i * 13)
+            const kind = r < 0.55 ? 'broken' : r < 0.85 ? 'point' : 'hook'
+            const h = 9 + Math.floor(hash(seed + i * 7) * 10)
+            drawCandySpike(x0 + i + (hash(seed + i * 3) < 0.5 ? 0 : 1), buffer.height, h, kind, seed + i)
+        }
     })
 }
 
@@ -1357,14 +1511,34 @@ class Player {
         this.facingLeft = false
         this.walking = false
         this.entering = false // true once he steps into the cabin doorway
+        this.slipping = false // true while falling into a smashed snowman
+        this.stunT = 0        // > 0 while lying in the snow / getting up (counts frames)
+        this.caption = null   // speech bubble: { text, until }
     }
 
     draw() {
+        const x = P(this.position.x), y = P(this.position.y)
+        if (this.stunT > 0) {                       // slipped into a snow pile
+            const t = this.stunT
+            if (t < 55) {
+                drawSprite(ELF_LYING, ELF_COLORS, x - 2, y, this.facingLeft)
+                for (let i = 0; i < 9; i++) {       // clumps of snow lying on him
+                    rect(x + Math.floor(hash(i * 7) * 15), y + 7 + Math.floor(hash(i * 3) * 7), 2, 1, i % 3 ? '#f4f8fc' : '#c9d9e8')
+                }
+            } else if (t < 80) {
+                drawSprite(ELF_SIT, ELF_COLORS, x, y - 2, this.facingLeft)
+                rect(x + 2, y + 2, 3, 1, '#f4f8fc')  // snow still on his hat
+            } else {
+                const shake = Math.floor(t / 3) % 2 ? 1 : -1  // shaking the snow off
+                drawSprite(ELF_STAND, ELF_COLORS, x + shake, y - ELF_HAT_ROWS, t % 12 < 6)
+            }
+            return
+        }
         // In the air → jump pose. Walking → 4-frame walk cycle. Standing still → stand pose.
         let sprite = ELF_STAND
         if (!this.canJump) sprite = ELF_JUMP
         else if (this.walking) sprite = ELF_WALK[Math.floor(frame / 6) % ELF_WALK.length]
-        drawSprite(sprite, ELF_COLORS, P(this.position.x), P(this.position.y) - ELF_HAT_ROWS, this.facingLeft)
+        drawSprite(sprite, ELF_COLORS, x, y - ELF_HAT_ROWS, this.facingLeft)
     }
 
     update(){
@@ -1375,10 +1549,62 @@ class Player {
     }
 
     jump() {
-        if (this.canJump && !this.entering) {
+        if (this.canJump && !this.entering && !this.stunT) {
             this.velocity.y = -JUMP_STRENGTH
             this.canJump = false
         }
+    }
+}
+
+// A speech bubble above the elf, pixel style: white box, dark outline, a little tail.
+function drawCaption() {
+    if (!player.caption || frame > player.caption.until) return
+    const text = player.caption.text
+    const w = text.length * 8 + 6, h = 12
+    const cx = P(player.position.x) + 7
+    const bx = cx - Math.floor(w / 2), by = P(player.position.y) - 26
+    rect(bx - 1, by - 1, w + 2, h + 2, '#1b1b1b')
+    rect(bx, by, w, h, '#ffffff')
+    rect(cx - 2, by + h, 5, 1, '#ffffff')           // tail pointing down at the elf
+    rect(cx - 1, by + h + 1, 3, 1, '#ffffff')
+    rect(cx, by + h + 2, 1, 1, '#ffffff')
+    rect(cx - 3, by + h, 1, 1, '#1b1b1b')
+    rect(cx + 3, by + h, 1, 1, '#1b1b1b')
+    ctx.fillStyle = '#c62828'
+    ctx.font = '8px "Press Start 2P", monospace'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    ctx.fillText(text, bx + 3, by + 2)
+}
+
+// A tiny sound effect made with the Web Audio API (no sound files needed): a squeaky
+// "whoooa" that slides down in pitch, then a soft crunch of snow made from random noise.
+// Browsers only allow sound after the player has clicked something, which Start does.
+let audio = null
+function playFallSound() {
+    try {
+        audio = audio || new (window.AudioContext || window.webkitAudioContext)()
+        const t = audio.currentTime
+        const voice = audio.createOscillator(), voiceGain = audio.createGain()
+        voice.type = 'square'
+        voice.frequency.setValueAtTime(900, t)
+        voice.frequency.exponentialRampToValueAtTime(260, t + 0.35)
+        voiceGain.gain.setValueAtTime(0.06, t)
+        voiceGain.gain.exponentialRampToValueAtTime(0.001, t + 0.4)
+        voice.connect(voiceGain).connect(audio.destination)
+        voice.start(t)
+        voice.stop(t + 0.4)
+
+        const noise = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.25), audio.sampleRate)
+        const data = noise.getChannelData(0)
+        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length)
+        const crunch = audio.createBufferSource(), crunchGain = audio.createGain()
+        crunch.buffer = noise
+        crunchGain.gain.value = 0.12
+        crunch.connect(crunchGain).connect(audio.destination)
+        crunch.start(t + 0.3)
+    } catch (e) {
+        // No sound available (e.g. an old browser): the game works fine without it
     }
 }
 
@@ -1553,11 +1779,15 @@ function animate() {
     drawFarHills()
     drawNearHills()
     drawTrees()
+    drawProps()
     drawPits()
     blocks.forEach(block => block.draw())
     drawCabinBack()
     const elfInside = gameState === 'playing' && player.entering
-    if (!elfInside) drawCabinShell()   // normally the cabin is behind the elf...
+    if (!elfInside) {                  // normally the whole cabin, door included, is behind the elf...
+        drawCabinShell()
+        drawCabinLeaf()
+    }
     drawDecorations()
     drawPresents()
 
@@ -1565,10 +1795,13 @@ function animate() {
         updatePlayer()
         if (gameState === 'playing') {
             player.draw()
-            if (player.entering) drawCabinShell() // ...but once he's inside, the walls cover him
+            if (player.entering) {     // ...but once he's inside, the walls cover him
+                drawCabinShell()
+                drawCabinLeaf()
+            }
+            drawCaption()
         }
     }
-    drawCabinLeaf()
     if (gameState === 'playing') drawHUD()
 
     drawEffects()
@@ -1600,7 +1833,20 @@ function updatePlayer() {
 
     player.velocity.x = 0
     player.walking = false
-    if (player.entering) {
+    if (player.stunT > 0) {
+        // Lying in the snow, sitting up, brushing off: no control until he's back on his feet
+        player.stunT++
+        if (player.stunT === 80) player.caption = { text: 'BRRR...', until: frame + 55 }
+        if (player.stunT >= 80 && player.stunT % 4 === 0) {          // snow falling off him
+            effects.push({
+                x: P(player.position.x + scrollOffset) + Math.floor(Math.random() * 15),
+                y: P(player.position.y) + Math.floor(Math.random() * 10),
+                vx: (Math.random() - 0.5), vy: -0.4, life: 24, gravity: 0.08, color: '#f4f8fc'
+            })
+        }
+        if (player.stunT > STUN_LENGTH) player.stunT = 0
+    }
+    else if (player.entering) {
         // Walking into the cabin: controls are off and he keeps walking right, behind the wall
         player.velocity.x = MOVE_SPEED
         player.walking = true
@@ -1648,7 +1894,7 @@ function updatePlayer() {
     })
 
     // Stomping a snowman: if the elf's feet cross the top of a snowman's head this frame
-    // while falling, the snowman is smashed and the elf bounces up a little.
+    // while falling, the snowman is smashed and the elf keeps falling into the snow pile.
     snowmen.forEach(s => {
         if (s.smashed) return
         const top = GROUND_TOP - SNOWMAN_HEIGHT
@@ -1657,10 +1903,17 @@ function updatePlayer() {
         if (player.velocity.y > 0 && feet >= top && feetBefore <= top + 6
             && playerWorldX + player.width > s.x - SNOWMAN_HALF_WIDTH && playerWorldX < s.x + SNOWMAN_HALF_WIDTH) {
             s.smashed = true
-            player.velocity.y = -5
+            player.slipping = true
+            player.caption = { text: FALL_CAPTIONS[Math.floor(Math.random() * FALL_CAPTIONS.length)], until: frame + 75 }
+            playFallSound()
             snowBurst(P(s.x), P(top) + 8)
         }
     })
+    // Once he hits the ground inside the pile, the lie-down / get-up animation starts
+    if (player.slipping && player.canJump) {
+        player.slipping = false
+        player.stunT = 1
+    }
 
     // Collecting presents: box-overlap test between the elf and each present
     presents.forEach(p => {
