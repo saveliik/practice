@@ -21,6 +21,7 @@ resize()
 addEventListener('resize', resize)
 
 const gravity = 0.5
+const JUMP_STRENGTH = 15 // lower = weaker jump (was 20)
 
 class Player {
     constructor(){
@@ -67,7 +68,7 @@ class Player {
             this.canJump = true
 
             if (keys.left.pressed && keys.right.pressed) {
-                this.velocity.y = -20
+                this.velocity.y = -JUMP_STRENGTH
                 this.canJump = false
             }
         }
@@ -92,11 +93,11 @@ class Platform{
 }
 
 // Platforms are placed relative to the ground, evenly spaced.
-// Max jump height is 400, so anything up to ~350 above the ground is reachable.
+// Max jump height is JUMP_STRENGTH² / (2 × gravity) = 225, so keep platforms under ~190.
 const PLATFORM_WIDTH = 200
 const PLATFORM_GAP = 200
 const PLATFORM_START_X = 400
-const PLATFORM_HEIGHTS = [120, 240] // distance above the ground
+const PLATFORM_HEIGHTS = [100, 180] // distance above the ground
 
 const player = new Player()
 const platforms = PLATFORM_HEIGHTS.map((heightAboveGround, i) => new Platform({
@@ -170,7 +171,7 @@ addEventListener('keydown', ({ keyCode }) => {
 
         case 87:
             if (player.canJump) {
-                player.velocity.y = -20
+                player.velocity.y = -JUMP_STRENGTH
                 player.canJump = false
             }
             break
@@ -252,7 +253,7 @@ upButton.addEventListener('pointerdown', (event) => {
     event.preventDefault()
 
     if (player.canJump) {
-        player.velocity.y = -20
+        player.velocity.y = -JUMP_STRENGTH
         player.canJump = false
     }
 })
