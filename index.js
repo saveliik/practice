@@ -3227,13 +3227,13 @@ function gameStep() {
         drawAxes()
     })
 
+    // Movement runs OUTSIDE drawPass: drawPass puts the camera back the way it found it
+    // after drawing, which would undo the scrolling that updatePlayer() does.
+    if (gameState === 'playing') updatePlayer()
     drawPass(PASS.elf, 0, () => {
         if (gameState === 'playing') {
-            updatePlayer()
-            if (gameState === 'playing') {
-                player.draw()
-                drawChopPrompt()
-            }
+            player.draw()
+            drawChopPrompt()
         }
     })
     drawPass(PASS.fgOver, 1, () => {
