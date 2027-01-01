@@ -84,38 +84,70 @@ function drawSprite(rows, colors, x, y, flip = false) {
 }
 
 // Santa's sleigh and reindeer, facing right (they fly left to right across the sky).
+// Rows are padded to a fixed width with padEnd, so a row that's a bit short can't break the sprite.
 const SLEIGH = [
-    '......WW............',
-    '.....WRRR...........',
-    '......RRRR..........',
-    '......WWWWW.........',
-    '......SSSKS.........',
-    '.nn..WWWWWW.........',
-    'nnnnRRWWWWRR........',
-    'nnn.RRRRRRRRS.......',
-    'kYkkkkkkkkkkkkkkkkY.',
-    'kRRRRRRRRRRRRRRRRRRk',
-    '.kRRRRYYYYYYRRRRRRk.',
-    '..kRRRRRRRRRRRRRRk..',
-    '...YYYYYYYYYYYYYYYY.',
-    '..Y...............YY',
-]
-const SLEIGH_COLORS = { W: '#f4f4f4', R: '#d42a2a', S: '#f5cba7', K: '#1b1b1b', k: '#3a1010', Y: '#ffd23f', n: '#8a5a32' }
+    '........WW',
+    '.......WRRR',
+    '........RRRR',
+    '.......RRRRR',
+    '.......WWWWWWW',
+    '.......SSKSSKS',
+    '..gY...SPSSSPS',
+    '.nggn..WWSSWWWS',
+    'nnnnnnWWWWWWWWSS',
+    'nnnnnnRRWWWWRR',
+    'nnnnnnRRRLYLRR',
+    'kYkkkkkkkkkkkkkkkkkkkkkYY',
+    'kRRRRRRRRRRRRRRRRRRRRRRRRk',
+    '.kRRYYRRRRYYYYYYRRRRYYRRk',
+    '..kRRRRRRRRRRRRRRRRRRRRk',
+    '...kkkkkkkkkkkkkkkkkkkk',
+    '...Y..Y............Y..Y',
+    '.YYYYYYYYYYYYYYYYYYYYYYYYY',
+    'Y',
+].map(row => row.padEnd(26, '.'))
+const SLEIGH_COLORS = {
+    W: '#f4f4f4', R: '#d42a2a', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c', L: '#1b1b1b',
+    k: '#3a1010', Y: '#ffd23f', n: '#8a5a32', g: '#2fa043'
+}
 const REINDEER_TOP = [
-    '.........b.b',
-    '.........bbb',
-    '........kBBk',
-    '.......kBBBN',
-    'kBBBBBBBBBk.',
-    'BBBBBBBBBk..',
-    'kBBBBBBBBk..',
-]
+    '..........b.b',
+    '..........bbb',
+    '.........kDDk',
+    '.........kBKBN',
+    '.........kBBB',
+    'wkkkkkkkkkBk',
+    'kBBBBBBHBBBk',
+    'kLBBBBBHYBk',
+    '.kLLLLLLLk',
+].map(row => row.padEnd(14, '.'))
 const REINDEER = [                                    // two gallop frames
-    [...REINDEER_TOP, '.kB....kB...', '.k......k...'],
-    [...REINDEER_TOP, 'kB......kB..', 'k........k..'],
+    [...REINDEER_TOP, '.kB.kB..kB.kB', '.k..k...k..k'].map(row => row.padEnd(14, '.')),
+    [...REINDEER_TOP, 'kB...kBkB...kB', 'k.....k.k....k'].map(row => row.padEnd(14, '.')),
 ]
-const REINDEER_COLORS = { B: '#8a5a32', b: '#e0cf9a', k: '#3a2414', N: '#1b1b1b' }
+const REINDEER_COLORS = {
+    B: '#8a5a32', D: '#6e4424', L: '#c49a6c', b: '#e0cf9a', k: '#3a2414', K: '#1b1b1b',
+    N: '#1b1b1b', w: '#f4f4f4', H: '#c62828', Y: '#ffd23f'
+}
 const RUDOLPH_COLORS = { ...REINDEER_COLORS, N: '#ff3b3b' }  // the lead reindeer's red nose
+const REINDEER_COUNT = 5
+
+// Santa's head, for peeking out of the cabin's chimney
+const SANTA_HEAD = [
+    '.......WW...',
+    '.....RRRW...',
+    '....RRRR....',
+    '...RRRRR....',
+    '..WWWWWWWW..',
+    '..SSKSSKSS..',
+    '..SPSSSSPS..',
+    '..WSSSSSSW..',
+    '.WWWWSSWWWW.',
+    '.WWWWWWWWWW.',
+    '..WWWWWWWW..',
+    '...WWWWWW...',
+]
+const SANTA_COLORS = { W: '#f4f4f4', R: '#d42a2a', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c' }
 
 const LIGHT_COLORS = ['#ff3b3b', '#3bff6b', '#ffd23f', '#3bb6ff']
 const mod = (a, n) => ((a % n) + n) % n   // remainder that is never negative
@@ -256,12 +288,16 @@ function restingHeight(p) {
 
 // Ground decorations: { type, x }
 const DECORATIONS = [
-    { type: 'snowman', x: 170 },
     { type: 'cane', x: 860 },
     { type: 'cane', x: 1650 },
-    { type: 'snowman', x: 2300 },
     { type: 'cane', x: 2960 },
 ]
+
+// Snowmen (x = the middle of the snowman). The first one stands right under the spot
+// where the elf drops in, so he lands on it and smashes it. Land on any of them from above to smash it.
+const SNOWMEN = [{ x: 115 }, { x: 1040 }, { x: 2300 }, { x: 2560 }]
+const SNOWMAN_HEIGHT = 80      // world units from the ground to the top of the head
+const SNOWMAN_HALF_WIDTH = 18
 
 // The finish: an alpine-style chalet. You finish by walking in through its door
 // until you're hidden behind the wall. Cabin measurements are in pixels, relative to its left wall.
@@ -339,11 +375,12 @@ function drawSky() {
     })
     rect(0, SKY_BANDS.length * bandH, w, buffer.height, SKY_BANDS[SKY_BANDS.length - 1])
 
+    // Stars in three brightnesses, so the sky has depth
     STARS.forEach(s => {
         const x = s.x % w
         const on = (frame + s.phase) % 120 < 100
         if (!on) return
-        rect(x, s.y, 1, 1, '#ffffff')
+        rect(x, s.y, 1, 1, s.big ? '#ffffff' : s.phase % 3 === 0 ? '#8ea4c8' : '#c9d6ec')
         if (s.big) {                                  // a little cross-shaped twinkle
             rect(x - 1, s.y, 1, 1, '#9fb6d8')
             rect(x + 1, s.y, 1, 1, '#9fb6d8')
@@ -352,14 +389,90 @@ function drawSky() {
         }
     })
 
-    // Moon with a soft glow and craters
-    const mx = w - 40, my = 34
-    disc(mx, my, 20, 'rgba(244, 241, 216, 0.05)')
-    disc(mx, my, 14, 'rgba(244, 241, 216, 0.08)')
-    disc(mx, my, 10, '#f4f1d8', '#dcd5b2')
-    rect(mx - 4, my - 3, 2, 2, '#d8d0a8')
-    rect(mx + 2, my + 2, 3, 2, '#cfc79c')
-    rect(mx - 1, my + 5, 2, 1, '#d8d0a8')
+    drawMoon(w - 46, 40)
+    drawClouds()
+}
+
+// A realistic full moon: a wide, layered halo, then a shaded disc with darker "seas"
+// (maria) and a few craters. Drawn once into a cache because it never changes.
+let moonImage = null
+function drawMoon(mx, my) {
+    if (!moonImage) {
+        moonImage = document.createElement('canvas')
+        moonImage.width = moonImage.height = 120
+        renderTo(moonImage, () => {
+            const c0 = 60
+            ;[[58, 0.025], [48, 0.035], [39, 0.05], [31, 0.07], [24, 0.09], [19, 0.12]].forEach(([r, a]) => {
+                disc(c0, c0, r, `rgba(220, 230, 255, ${a})`)        // halo rings, brighter towards the moon
+            })
+            disc(c0, c0, 15, '#f6f3e2', '#e3ddc4')
+            ;[[-5, -4, 5], [3, -6, 3], [4, 3, 4], [-3, 6, 3], [-8, 2, 2]].forEach(([dx, dy, r]) => {
+                disc(c0 + dx, c0 + dy, r, 'rgba(170, 165, 140, 0.35)')   // maria
+            })
+            ;[[6, -2], [-2, -9], [-9, -3], [2, 9], [9, 6]].forEach(([dx, dy]) => {
+                rect(c0 + dx, c0 + dy, 2, 2, 'rgba(150, 145, 120, 0.45)') // craters with a lit rim
+                rect(c0 + dx, c0 + dy, 1, 1, 'rgba(255, 255, 240, 0.6)')
+            })
+            for (let dy = -15; dy <= 15; dy++) {                     // soft darkening at the edge
+                const dx = Math.floor(Math.sqrt(225 - dy * dy))
+                rect(c0 + dx, c0 + dy, 1, 1, 'rgba(120, 115, 95, 0.35)')
+                rect(c0 - dx, c0 + dy, 1, 1, 'rgba(120, 115, 95, 0.2)')
+            }
+        })
+    }
+    ctx.drawImage(moonImage, mx - 60, my - 60)
+}
+
+// Soft pixel clouds that drift slowly. Each cloud is built once from overlapping circles
+// (lit top, shaded bottom, see-through) and cached, then moved every frame.
+const CLOUDS = Array.from({ length: 6 }, (_, i) => ({
+    x: Math.floor(hash(i + 1000) * 900),
+    y: 30 + Math.floor(hash(i + 1100) * 70),
+    size: 0.7 + hash(i + 1200) * 0.6,
+    speed: 0.02 + hash(i + 1300) * 0.03,
+    image: null
+}))
+
+// A pixel ellipse (a squashed circle), drawn one row at a time.
+function ellipse(cx, cy, rx, ry, color) {
+    for (let dy = -ry; dy <= ry; dy++) {
+        const dx = Math.floor(rx * Math.sqrt(1 - (dy * dy) / (ry * ry)))
+        rect(cx - dx, cy + dy, dx * 2 + 1, 1, color)
+    }
+}
+
+function cloudImage(cloud, index) {
+    if (!cloud.image) {
+        const img = document.createElement('canvas')
+        img.width = 110
+        img.height = 30
+        // Flat, wide puffs drawn in SOLID colours, so overlapping puffs merge into one shape.
+        // The whole cloud is made see-through later, when it's drawn (globalAlpha).
+        const puffs = Array.from({ length: 9 }, (_, i) => ({
+            x: 18 + i * 9 + Math.floor(hash(index * 17 + i) * 6),
+            y: 18 - Math.round(Math.sin((i / 8) * Math.PI) * 6 * cloud.size),
+            rx: Math.round((8 + hash(index * 31 + i) * 8) * cloud.size),
+            ry: Math.round((3 + hash(index * 43 + i) * 3) * cloud.size)
+        }))
+        renderTo(img, () => {
+            puffs.forEach(p => ellipse(p.x, p.y + 2, p.rx, p.ry, '#2b3f66'))          // shaded underside
+            puffs.forEach(p => ellipse(p.x, p.y, p.rx, p.ry, '#4a6190'))              // body
+            puffs.forEach(p => ellipse(p.x - 2, p.y - 2, Math.max(2, p.rx - 5), Math.max(1, p.ry - 2), '#6f87b3')) // moonlit top
+        })
+        cloud.image = img
+    }
+    return cloud.image
+}
+
+function drawClouds() {
+    const w = buffer.width
+    CLOUDS.forEach((cloud, i) => {
+        const span = w + 120
+        const x = mod(Math.round(cloud.x + frame * cloud.speed - P(scrollOffset) * 0.05), span) - 110
+        ctx.globalAlpha = 0.6
+        ctx.drawImage(cloudImage(cloud, i), x, cloud.y)
+        ctx.globalAlpha = 1
+    })
 }
 
 // Santa flies across the sky now and then. `sleigh.next` is the frame he next appears;
@@ -379,52 +492,90 @@ function pixelLine(x0, y0, x1, y1, color) {
 function drawSleigh() {
     if (!sleigh.active && frame >= sleigh.next) {
         sleigh.active = true
-        sleigh.x = -70
-        sleigh.y = 28 + Math.floor(Math.random() * 45)
+        sleigh.x = -30 - REINDEER_COUNT * 17
+        sleigh.y = 26 + Math.floor(Math.random() * 40)
     }
     if (sleigh.active) {
-        sleigh.x += 0.7
+        sleigh.x += 0.4                                            // slow, stately flight
         const sx = Math.round(sleigh.x)
-        const bob = k => Math.round(Math.sin(frame * 0.08 + k) * 1.5)
+        const bob = k => Math.round(Math.sin(frame * 0.06 + k) * 1.5)
         const sy = sleigh.y + bob(0)
-        const d2 = { x: sx + 24, y: sleigh.y - 3 + bob(1.2) }   // second reindeer
-        const d1 = { x: sx + 40, y: sleigh.y - 5 + bob(2.4) }   // Rudolph, in front
-        const gallop = Math.floor(frame / 8) % 2
 
-        pixelLine(sx + 12, sy + 7, d2.x + 6, d2.y + 5, '#5a361c')  // reins
-        pixelLine(d2.x + 10, d2.y + 5, d1.x + 2, d1.y + 5, '#5a361c')
+        // A line of reindeer in front of the sleigh; the last (front) one is Rudolph.
+        // Each one bobs a little later than the one behind, like a wave along the team.
+        const deer = Array.from({ length: REINDEER_COUNT }, (_, i) => ({
+            x: sx + 30 + i * 17,
+            y: sleigh.y - 1 - i + bob(1 + i * 0.9),
+            frame: (Math.floor(frame / 9) + i) % 2
+        }))
+        pixelLine(sx + 15, sy + 8, deer[0].x + 7, deer[0].y + 7, '#5a361c')          // reins
+        for (let i = 1; i < deer.length; i++) {
+            pixelLine(deer[i - 1].x + 11, deer[i - 1].y + 6, deer[i].x + 1, deer[i].y + 6, '#5a361c') // harness
+        }
         drawSprite(SLEIGH, SLEIGH_COLORS, sx, sy)
-        drawSprite(REINDEER[gallop], REINDEER_COLORS, d2.x, d2.y)
-        drawSprite(REINDEER[1 - gallop], RUDOLPH_COLORS, d1.x, d1.y)
-        disc(d1.x + 12, d1.y + 3, 2, 'rgba(255, 80, 80, 0.3)')    // glowing nose
+        deer.forEach((d, i) => {
+            const lead = i === deer.length - 1
+            drawSprite(REINDEER[d.frame], lead ? RUDOLPH_COLORS : REINDEER_COLORS, d.x, d.y)
+            if (lead) disc(d.x + 13, d.y + 3, 2, 'rgba(255, 80, 80, 0.3)')   // glowing nose
+        })
 
-        if (frame % 3 === 0) sleighTrail.push({ x: sx + 1, y: sy + 12, life: 45 })
+        if (frame % 3 === 0) sleighTrail.push({ x: sx + 1, y: sy + 17, life: 60 })
         if (sleigh.x > buffer.width + 10) {
             sleigh.active = false
-            sleigh.next = frame + 1200 + Math.floor(Math.random() * 1800)  // again in 20–50 seconds
+            sleigh.next = frame + 1500 + Math.floor(Math.random() * 1800)  // again in 25–55 seconds
         }
     }
     sleighTrail.forEach(p => {
         p.life--
-        p.y += 0.05
-        if (p.life % 6 < 4) rect(Math.round(p.x - (45 - p.life) * 0.1), Math.round(p.y), 1, 1, p.life > 25 ? '#ffe9a0' : 'rgba(255, 233, 160, 0.5)')
+        p.y += 0.04
+        if (p.life % 6 < 4) rect(Math.round(p.x - (60 - p.life) * 0.08), Math.round(p.y), 1, 1, p.life > 30 ? '#ffe9a0' : 'rgba(255, 233, 160, 0.5)')
     })
     sleighTrail = sleighTrail.filter(p => p.life > 0)
 }
 
-// Background layers, Terraria-style: each layer further away is hazier (closer to the
-// sky colour) and moves slower. Snowy mountains → hills with pine silhouettes.
-function drawFarHills() {
-    const off0 = P(scrollOffset * 0.1)
+// A "triangle wave" (0 → 1 → 0). Adding several of them at different sizes
+// gives jagged, fractal ridgelines like real mountains instead of smooth waves.
+const tri = v => 1 - 2 * Math.abs(v - Math.floor(v) - 0.5)
+function ridge(wx, octaves) {
+    return octaves.reduce((h, [freq, amp, phase]) => h + tri(wx * freq + phase) * amp, 0)
+}
+
+// Background layers: each layer further away is hazier (closer to the sky colour) and
+// moves slower. Far peaks → nearer mountains → hills with pine silhouettes → mist.
+// Slopes that face the moon (on the right) are lit; the others are in shadow.
+function drawMountainLayer(speed, baseH, octaves, colors, snowLine) {
+    const off = P(scrollOffset * speed)
+    const height = wx => Math.round(baseH + ridge(wx, octaves))
     for (let x = 0; x < buffer.width; x++) {
-        const wx = x + off0
-        const h = 70 + Math.round(Math.abs(Math.sin(wx * 0.011)) * 45 + Math.sin(wx * 0.047) * 8)
+        const wx = x + off
+        const h = height(wx)
         const top = GROUND_PX - h
-        rect(x, top, 1, h, '#223a5e')
-        const cap = Math.max(0, Math.round((h - 80) * 0.45))                      // snow only on the higher peaks
-        rect(x, top, 1, cap + 2, '#4d6c94')
-        rect(x, top, 1, 1, '#6d8bb3')
+        // Which way the slope faces, measured over a few pixels so it doesn't flicker column to column
+        const slope = height(wx + 3) - height(wx - 3)
+        const face = slope < -1 ? 'lit' : slope > 1 ? 'shade' : 'mid'
+        rect(x, top, 1, h, colors[face])
+        if (h > snowLine) {                                // snow caps, deeper on higher peaks
+            const depth = Math.round((h - snowLine) * 0.55)
+            rect(x, top, 1, depth, face === 'lit' ? colors.snowLit : face === 'shade' ? colors.snowShade : colors.snowMid)
+            if (hash(wx * 7) < 0.08) {                      // a few dark rock streaks running down
+                rect(x, top + Math.floor(depth * 0.4), 1, Math.ceil(depth * 0.6), colors[face])
+            }
+        }
+        rect(x, top, 1, 1, face === 'shade' ? colors.snowShade : colors.edge) // crisp ridgeline
     }
+}
+
+function drawFarHills() {
+    drawMountainLayer(0.06, 80,
+        [[1 / 160, 62, 0.3], [1 / 61, 22, 0.7], [1 / 23, 8, 0.1], [1 / 9, 3, 0.5]],
+        { lit: '#314d76', mid: '#2a4266', shade: '#233757', snowLit: '#9bb3d4', snowMid: '#7f98bd', snowShade: '#5f7aa0', edge: '#bccde4' }, 118)
+    drawMountainLayer(0.12, 50,
+        [[1 / 120, 48, 0.55], [1 / 44, 18, 0.2], [1 / 17, 6, 0.9], [1 / 7, 2, 0.35]],
+        { lit: '#26426b', mid: '#20385d', shade: '#1a2f50', snowLit: '#87a1c4', snowMid: '#6b85ab', snowShade: '#4f6a90', edge: '#a9bdd9' }, 86)
+
+    // Mist lying at the foot of the mountains (see-through bands, thicker lower down)
+    ;[[0.05, 30], [0.08, 20], [0.1, 12]].forEach(([a, h]) => rect(0, GROUND_PX - h, buffer.width, h, `rgba(150, 175, 215, ${a})`))
+
     const off = P(scrollOffset * 0.2)
     for (let x = 0; x < buffer.width; x++) {
         const wx = x + off
@@ -766,13 +917,57 @@ function drawSnowman(cx, base) {
     }
 }
 
+// What's left after the elf lands on a snowman: a lumpy pile of snow with the hat
+// knocked sideways, the carrot, the stick arms, a lump of coal and the scarf lying around.
+function drawSmashedSnowman(cx, base) {
+    const snow = '#f4f8fc', shade = '#c9d9e8'
+    disc(cx - 5, base - 3, 5, snow, shade)
+    disc(cx + 4, base - 4, 6, snow, shade)
+    disc(cx, base - 6, 5, snow, shade)
+    disc(cx + 11, base - 2, 3, snow, shade)
+    disc(cx - 11, base - 1, 2, snow, shade)
+    rect(cx - 14, base, 30, 1, '#c9d9e8')              // scattered snow at the bottom
+    // hat lying tipped over on the left
+    rect(cx - 13, base - 9, 2, 9, '#1b1b1b')           // brim standing on its edge
+    rect(cx - 11, base - 7, 6, 6, '#1b1b1b')
+    rect(cx - 11, base - 4, 6, 1, '#d42a2a')
+    // carrot poking out of the pile
+    rect(cx + 2, base - 11, 1, 4, '#ff8c1a')
+    rect(cx + 3, base - 10, 1, 2, '#d96a12')
+    // stick arms thrown to the sides
+    for (let i = 0; i < 6; i++) rect(cx + 9 + i, base - 1 - Math.floor(i / 2), 1, 1, '#5a3a1e')
+    for (let i = 0; i < 5; i++) rect(cx - 4 - i, base - 10 + Math.floor(i / 3), 1, 1, '#5a3a1e')
+    // coal and the scarf
+    rect(cx - 2, base - 1, 2, 1, '#1b1b1b')
+    rect(cx + 7, base - 7, 1, 1, '#1b1b1b')
+    rect(cx + 14, base - 1, 4, 1, '#d42a2a')
+    rect(cx + 17, base - 2, 2, 1, '#b01e1e')
+}
+
 function drawDecorations() {
     DECORATIONS.forEach(d => {
         const x = P(d.x - scrollOffset)
         if (x < -30 || x > buffer.width + 30) return
-        if (d.type === 'snowman') drawSnowman(x, GROUND_PX + 1)
-        else drawSprite(CANDY_CANE, CANDY_COLORS, x, GROUND_PX - CANDY_CANE.length + 2)
+        drawSprite(CANDY_CANE, CANDY_COLORS, x, GROUND_PX - CANDY_CANE.length + 2)
     })
+    snowmen.forEach(s => {
+        const x = P(s.x - scrollOffset)
+        if (x < -30 || x > buffer.width + 30) return
+        if (s.smashed) drawSmashedSnowman(x, GROUND_PX + 1)
+        else drawSnowman(x, GROUND_PX + 1)
+    })
+}
+
+// A puff of snow chunks that fly out and fall (they have gravity, unlike the sparkles).
+function snowBurst(x, y) {
+    for (let i = 0; i < 24; i++) {
+        const angle = Math.PI + (i / 23) * Math.PI             // upward half-circle
+        const speed = 0.6 + hash(i * 13 + frame) * 1.4
+        effects.push({
+            x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+            life: 40, gravity: 0.08, size: hash(i * 7 + frame) < 0.4 ? 2 : 1, color: i % 5 ? '#f4f8fc' : '#c9d9e8'
+        })
+    }
 }
 
 // A present drawn as a real spinning box: at angle a, the front face is 12·cos(a)
@@ -855,6 +1050,29 @@ function roofY(g, px) {
     return Math.round(g.wallTop - 4 - (CABIN.roofHeight - 4) * Math.pow(1 - t, 1.4))
 }
 
+// Santa peeking out of the chimney. A little timeline: rise (20 frames), look left and
+// right (150 frames), sink (20 frames). Anything below the chimney's top is clipped away,
+// so he really looks like he's coming out of it.
+const santaPeek = { start: 240, length: 190 }
+
+function drawChimneySanta(cx, chTop) {
+    const t = frame - santaPeek.start
+    if (t < 0) return
+    if (t > santaPeek.length) {
+        santaPeek.start = frame + 400 + Math.floor(Math.random() * 500)  // next peek in 7–15 seconds
+        return
+    }
+    const rise = Math.min(1, t / 20, (santaPeek.length - t) / 20)          // 0 → 1 → 0
+    const shown = Math.round(rise * 10)                                       // rows above the chimney
+    const lookLeft = Math.floor(t / 50) % 2 === 1
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(0, 0, buffer.width, chTop + 1)   // only draw above the chimney's opening
+    ctx.clip()
+    drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 6, chTop - shown, lookLeft)
+    ctx.restore()
+}
+
 function drawCabinBack() {
     const g = cabinGeometry()
     if (!g.visible) return
@@ -872,24 +1090,34 @@ function drawCabinBack() {
     rect(dx + 8, base - 12, 1, 12, '#a87848')
     rect(dx + 2, base - 2, DW - 4, 2, '#c84a3a')                                      // rug
 
-    // Chimney: rounded stones, with smoke puffs drifting up
-    const chX = g.apexX + 20
-    const chTop = g.wallTop - CABIN.roofHeight + 2
+    // Chimney: a bigger stack of rounded stones with an open top. Now and then Santa's
+    // head pops up out of it, looks around, and ducks back down.
+    const CH_W = 18
+    const chX = g.apexX + 18
+    const chTop = g.wallTop - CABIN.roofHeight - 2
     const chBottom = roofY(g, chX) + 2
-    rect(chX, chTop, 12, chBottom - chTop, '#6e6a72')
-    for (let y = chTop; y < chBottom; y += 4) {
-        for (let i = ((y - chTop) / 4) % 2 ? 0 : 3; i < 12; i += 6) {
+    rect(chX, chTop, CH_W, chBottom - chTop, '#6e6a72')
+    for (let y = chTop + 3; y < chBottom; y += 4) {
+        for (let i = ((y - chTop) / 4) % 2 ? 0 : 3; i < CH_W; i += 6) {
             rect(chX + i, y, 5, 3, '#86828c')
             rect(chX + i, y, 5, 1, '#a09ca6')
             rect(chX + i + 4, y, 1, 3, '#55515a')
         }
     }
-    disc(chX + 6, chTop - 1, 4, '#f4f8fc', '#d6e6f4')      // rounded snow cap
-    rect(chX - 1, chTop - 1, 14, 2, '#f4f8fc')
+    rect(chX + CH_W - 3, chTop, 3, chBottom - chTop, 'rgba(30, 30, 40, 0.35)') // shaded side
+
+    drawChimneySanta(chX + Math.floor(CH_W / 2), chTop)
+
+    rect(chX - 2, chTop, CH_W + 4, 3, '#55515a')               // stone lip around the opening
+    rect(chX - 2, chTop, CH_W + 4, 1, '#a09ca6')
+    disc(chX, chTop - 1, 3, '#f4f8fc', '#d6e6f4')               // snow heaped on the corners
+    disc(chX + CH_W - 1, chTop - 1, 3, '#f4f8fc', '#d6e6f4')
+    for (let i = 0; i < CH_W + 4; i += 3) rect(chX - 2 + i, chTop + 3, 1, 1 + Math.floor(hash(i * 5) * 3), '#cfe6fa') // icicles
+
     for (let i = 0; i < 5; i++) {
         const t = (frame * 0.3 + i * 20) % 100
         const a = 0.35 * (1 - t / 100)
-        disc(chX + 6 + Math.round(Math.sin((t + i * 30) * 0.08) * 4), chTop - 6 - Math.round(t * 0.5),
+        disc(chX + 9 + Math.round(Math.sin((t + i * 30) * 0.08) * 4), chTop - 8 - Math.round(t * 0.5),
             2 + Math.floor(t / 30), `rgba(210, 220, 230, ${a})`)
     }
 
@@ -1091,10 +1319,16 @@ function drawEffects() {
     effects.forEach(e => {
         e.x += e.vx
         e.y += e.vy
-        e.vx *= 0.94
-        e.vy *= 0.94
+        if (e.gravity) {            // snow chunks: they fall
+            e.vy += e.gravity
+            e.vx *= 0.98
+        } else {                    // sparkles: they slow down and hang in the air
+            e.vx *= 0.94
+            e.vy *= 0.94
+        }
         e.life--
-        rect(Math.round(e.x - P(scrollOffset)), Math.round(e.y), 1, 1, e.life % 4 < 2 ? '#ffd23f' : '#ffffff')
+        const color = e.color || (e.life % 4 < 2 ? '#ffd23f' : '#ffffff')
+        rect(Math.round(e.x - P(scrollOffset)), Math.round(e.y), e.size || 1, e.size || 1, color)
     })
     effects = effects.filter(e => e.life > 0)
 }
@@ -1158,6 +1392,7 @@ let player = new Player()
 let blocks = buildLevel()
 let presents = []
 let collected = 0
+let snowmen = SNOWMEN.map(s => ({ ...s, smashed: false }))
 let scrollOffset = 0
 let startTime = 0
 
@@ -1181,6 +1416,7 @@ function startGame() {
     player = new Player()
     blocks = buildLevel()
     resetPresents()
+    snowmen = SNOWMEN.map(s => ({ ...s, smashed: false }))
     effects = []
     scrollOffset = 0
     keys.left.pressed = false
@@ -1408,6 +1644,21 @@ function updatePlayer() {
             player.velocity.y = 0
             player.position.y = block.position.y - player.height
             player.canJump = true
+        }
+    })
+
+    // Stomping a snowman: if the elf's feet cross the top of a snowman's head this frame
+    // while falling, the snowman is smashed and the elf bounces up a little.
+    snowmen.forEach(s => {
+        if (s.smashed) return
+        const top = GROUND_TOP - SNOWMAN_HEIGHT
+        const feet = player.position.y + player.height
+        const feetBefore = feet - player.velocity.y
+        if (player.velocity.y > 0 && feet >= top && feetBefore <= top + 6
+            && playerWorldX + player.width > s.x - SNOWMAN_HALF_WIDTH && playerWorldX < s.x + SNOWMAN_HALF_WIDTH) {
+            s.smashed = true
+            player.velocity.y = -5
+            snowBurst(P(s.x), P(top) + 8)
         }
     })
 
