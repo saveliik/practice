@@ -155,41 +155,56 @@ const MOVE_SPEED = 3
 // =====================================================================
 //  LEVEL LAYOUT (world units; heights measured up from the ground)
 // =====================================================================
-const GROUND_TOP = WORLD_HEIGHT - 42
+// The terrain sits on a grid of 16×16-unit blocks (8×8 pixels), like Terraria's tiles,
+// so every position and width below is a multiple of 16.
+const TILE_UNITS = 16
+const TILE = TILE_UNITS / PIXEL            // 8 pixels
+const GROUND_TOP = 560
 const GROUND_PX = P(GROUND_TOP)
 
 const GROUND = [
-    { x: 0,    width: 900 },
-    { x: 990,  width: 710 },   // after a 90-wide pit
-    { x: 1900, width: 500 },   // after a 200-wide pit with a stepping stone
-    { x: 2495, width: 800 },   // after a 95-wide pit; holds the cabin
+    { x: 0,    width: 896 },
+    { x: 992,  width: 704 },   // after a 96-wide pit
+    { x: 1904, width: 496 },   // after a 208-wide pit with a stepping stone
+    { x: 2496, width: 800 },   // after a 96-wide pit; holds the cabin
 ]
 
 const PLATFORMS = [
-    { x: 400,  height: 70,  width: 160 },
-    { x: 620,  height: 130, width: 160 },
-    { x: 1100, height: 60,  width: 120 },
-    { x: 1260, height: 120, width: 120 },
-    { x: 1420, height: 180, width: 140 },
-    { x: 1770, height: 26,  width: 60 },   // stepping stone
-    { x: 2030, height: 80,  width: 70 },
-    { x: 2170, height: 150, width: 70 },
-    { x: 2680, height: 90,  width: 140 },
+    { x: 400,  height: 64,  width: 160 },
+    { x: 624,  height: 128, width: 160 },
+    { x: 1104, height: 64,  width: 128 },
+    { x: 1264, height: 128, width: 128 },
+    { x: 1424, height: 192, width: 144 },
+    { x: 1776, height: 32,  width: 64 },   // stepping stone
+    { x: 2032, height: 80,  width: 80 },
+    { x: 2176, height: 144, width: 64 },
+    { x: 2688, height: 96,  width: 144 },
 ]
 
-// Presents to collect: { x, height of the present's bottom above the ground }
+// Presents to collect: { x, height }. A present above the ground or a platform
+// drops down to rest on it (see restingHeight). Presents over pits keep their height.
 const PRESENTS = [
     { x: 250,  height: 40 },
     { x: 470,  height: 130 },
     { x: 690,  height: 200 },
     { x: 930,  height: 70 },    // over the first pit
-    { x: 1480, height: 240 },   // above the top of the staircase
-    { x: 1790, height: 90 },    // above the stepping stone
-    { x: 2190, height: 215 },   // above the highest narrow platform
+    { x: 1480, height: 240 },   // top of the staircase
+    { x: 1790, height: 90 },    // on the stepping stone
+    { x: 2190, height: 215 },   // on the highest narrow platform
     { x: 2435, height: 70 },    // over the last pit
     { x: 2740, height: 170 },
 ]
 const PRESENT_SIZE = 24 // the box part, in world units (12 pixels)
+
+// Finds the highest surface (ground = 0, or a platform) directly under a present.
+// No surface under it means it's over a pit, so it keeps its original height.
+function restingHeight(p) {
+    const center = p.x + PRESENT_SIZE / 2
+    const surfaces = [...GROUND.map(g => ({ ...g, height: 0 })), ...PLATFORMS]
+        .filter(s => center >= s.x && center <= s.x + s.width && s.height <= p.height)
+    if (surfaces.length === 0) return p.height
+    return Math.max(...surfaces.map(s => s.height))
+}
 
 // Ground decorations: { type, x }
 const DECORATIONS = [
@@ -202,7 +217,7 @@ const DECORATIONS = [
 
 // The finish: a cabin. You finish by walking into its open door.
 // All cabin measurements below are in pixels, relative to its left wall.
-const CABIN = { x: 3030, wallWidth: 100, wallHeight: 50, roofHeight: 36, doorX: 18, doorWidth: 16, doorHeight: 30 }
+const CABIN = { x: 3024, wallWidth: 100, wallHeight: 50, roofHeight: 36, doorX: 16, doorWidth: 22, doorHeight: 30 }
 const DOOR = {                                   // the door's opening in world units, for the finish check
     x: CABIN.x + CABIN.doorX * PIXEL,
     width: CABIN.doorWidth * PIXEL
@@ -238,13 +253,26 @@ const TREES = Array.from({ length: 30 }, (_, i) => ({
     star: hash(i + 130) < 0.35
 }))
 
-const SNOWFLAKES = Array.from({ length: 140 }, (_, i) => ({
-    x: hash(i + 200) * 1200,
-    y: hash(i + 300) * 300,
-    size: hash(i + 400) < 0.2 ? 2 : 1,
-    speed: 0.2 + hash(i + 500) * 0.4,
-    drift: hash(i + 600) * Math.PI * 2
-}))
+// Falling snow in three sizes. Bigger flakes are "closer": they fall faster, sway more
+// and shift more when the camera moves (parallax), which gives the snow depth.
+const FLAKE_SHAPES = {
+    big: [['..w..', 'w.w.w', '.wcw.', 'w.w.w', '..w..'], ['w...w', '.w.w.', '..c..', '.w.w.', 'w...w']],
+    med: [['.w.', 'wcw', '.w.'], ['w.w', '.c.', 'w.w']],
+}
+const FLAKE_COLORS = { w: '#ffffff', c: '#cfe3ff' }
+const SNOWFLAKES = Array.from({ length: 150 }, (_, i) => {
+    const r = hash(i + 400)
+    const kind = r < 0.18 ? 'big' : r < 0.5 ? 'med' : 'dot'
+    const depth = { big: 1, med: 0.6, dot: 0.3 }[kind]
+    return {
+        kind, depth,
+        x: hash(i + 200) * 1200,
+        y: hash(i + 300) * 300,
+        speed: (0.25 + hash(i + 500) * 0.2) * (0.6 + depth),
+        drift: hash(i + 600) * Math.PI * 2,
+        spin: Math.floor(hash(i + 700) * 80)
+    }
+})
 
 function drawSky() {
     const w = buffer.width
@@ -286,13 +314,25 @@ function drawSky() {
     rect(mx - 1, my + 5, 2, 1, '#d8d0a8')
 }
 
-// Far-away dark hills with a row of tiny pines on them
+// Background layers, Terraria-style: each layer further away is hazier (closer to the
+// sky colour) and moves slower. Snowy mountains → hills with pine silhouettes.
 function drawFarHills() {
+    const off0 = P(scrollOffset * 0.1)
+    for (let x = 0; x < buffer.width; x++) {
+        const wx = x + off0
+        const h = 70 + Math.round(Math.abs(Math.sin(wx * 0.011)) * 45 + Math.sin(wx * 0.047) * 8)
+        const top = GROUND_PX - h
+        rect(x, top, 1, h, '#223a5e')
+        const cap = Math.max(0, Math.round((h - 80) * 0.45))                      // snow only on the higher peaks
+        rect(x, top, 1, cap + 2, '#4d6c94')
+        rect(x, top, 1, 1, '#6d8bb3')
+    }
     const off = P(scrollOffset * 0.2)
     for (let x = 0; x < buffer.width; x++) {
         const wx = x + off
         const h = 34 + Math.round(Math.sin(wx * 0.03) * 10 + Math.sin(wx * 0.11) * 4)
-        rect(x, GROUND_PX - h, 1, h, '#142a45')
+        rect(x, GROUND_PX - h, 1, h, '#1a3050')
+        rect(x, GROUND_PX - h, 1, 1, '#2d4a70')
     }
     const off2 = P(scrollOffset * 0.35)
     FAR_TREES.forEach(t => {
@@ -301,6 +341,7 @@ function drawFarHills() {
         for (let r = 0; r < t.height; r++) {
             const hw = Math.floor(r * 0.35) + (r % 4 === 3 ? 0 : 1)
             rect(cx - hw, GROUND_PX - 14 - t.height + r, hw * 2 + 1, 1, '#18344f')
+            if (r % 4 === 3) rect(cx - hw, GROUND_PX - 14 - t.height + r, 1, 1, '#35557c') // snow on branch tips
         }
     })
 }
@@ -332,6 +373,8 @@ function drawTree(cx, base, height, index, star) {
             rect(cx - hw, y, hw, 1, '#1f5a3a')                 // left side
             rect(cx, y, hw + 1, 1, '#154630')                  // shaded right side
             rect(cx - hw, y, 1, 1, '#2e7a4a')                  // lit edge
+            rect(cx - hw - 1, y, 1, 1, '#0b2417')              // dark outline, Terraria-style
+            rect(cx + hw + 1, y, 1, 1, '#0b2417')
             if (r > 2 && hash(index * 97 + y) < 0.25) rect(cx - hw + 2, y, 2, 1, '#2a6e44') // needle texture
             if (r === rows - 1) {                              // snow resting on the branch tips
                 for (let i = -hw; i <= hw; i++) {
@@ -374,10 +417,18 @@ function drawSnow() {
     const w = buffer.width
     SNOWFLAKES.forEach(flake => {
         flake.y += flake.speed
-        flake.drift += 0.02
-        if (flake.y > buffer.height) flake.y = -2
-        const x = ((Math.round(flake.x + Math.sin(flake.drift) * 5) % w) + w) % w
-        rect(x, Math.round(flake.y), flake.size, flake.size, flake.size === 2 ? '#ffffff' : '#dfeaf5')
+        flake.drift += 0.015
+        if (flake.y > buffer.height) flake.y = -6
+        const sway = Math.sin(flake.drift) * 6 * flake.depth
+        const x = Math.round((((flake.x - P(scrollOffset) * flake.depth + sway) % w) + w) % w)
+        const y = Math.round(flake.y)
+        if (flake.kind === 'dot') {
+            rect(x, y, 1, 1, '#dfeaf5')
+        } else {
+            // Flakes slowly "turn" by swapping between a + shape and an × shape
+            const shapes = FLAKE_SHAPES[flake.kind]
+            drawSprite(shapes[Math.floor((frame + flake.spin) / 40) % 2], FLAKE_COLORS, x, y)
+        }
     })
 }
 
@@ -412,59 +463,95 @@ class Block {
         else this.drawPlatform(x, w)
     }
 
-    // Frozen dirt with stones, under a thick layer of snow
+    // Terraria-style terrain: the ground is a grid of 8×8-pixel blocks. Each block gets a
+    // speckled texture from its own seed, and a dark outline on sides that face open air.
     drawGround(x, w) {
         const y = P(this.position.y)
-        const h = buffer.height - y
-        const startWX = P(this.position.x)
-        rect(x, y, w, h, '#5a4030')
-        rect(x, y + 14, w, h - 14, '#4a3426')           // deeper, darker soil
-        rect(x, y, 1, h, '#2e2018')                      // pit walls
-        rect(x + w - 1, y, 1, h, '#2e2018')
-        for (let i = 0; i < w; i++) {
-            const wx = startWX + i
-            if (hash(wx) < 0.16) rect(x + i, y + 9 + Math.floor(hash(wx * 7) * (h - 10)), 1, 1, '#35261c')
-            if (hash(wx * 3) < 0.035) {                  // a stone with a lit top edge
-                const sy = y + 10 + Math.floor(hash(wx * 5) * (h - 13))
-                rect(x + i, sy, 3, 2, '#7d6a5c')
-                rect(x + i, sy, 3, 1, '#9c8878')
+        const cols = Math.round(w / TILE)
+        const rows = Math.ceil((buffer.height - y) / TILE)
+        const firstTile = Math.round(this.position.x / TILE_UNITS)
+        for (let ty = 0; ty < rows; ty++) {
+            for (let tx = 0; tx < cols; tx++) {
+                const px = x + tx * TILE, py = y + ty * TILE
+                const seed = (firstTile + tx) * 31 + ty * 977
+                const pal = ty === 0 ? SNOW_TILE : DIRT_TILE
+                drawTile(px, py, pal, seed, { top: ty === 0, left: tx === 0, right: tx === cols - 1 })
+                if (ty === 1) {                                  // snow melting into the dirt below
+                    for (let i = 0; i < TILE; i++) {
+                        const d = Math.floor(hash(seed + i * 17) * 3)
+                        if (d) rect(px + i, py, 1, d, SNOW_TILE.dark)
+                    }
+                }
+                if (ty > 1 && hash(seed * 3) < 0.25) {          // a pebble of stone
+                    const sx = px + 1 + Math.floor(hash(seed * 5) * 4), sy = py + 2 + Math.floor(hash(seed * 7) * 3)
+                    rect(sx, sy, 3, 2, '#7d7d86')
+                    rect(sx, sy, 3, 1, '#a3a3ad')
+                }
             }
-            if (hash(wx * 11) < 0.3) rect(x + i, y - 1, 1, 1, '#f4f8fc')                          // snow bumps
-            if (hash(wx * 17) < 0.14) rect(x + i, y + 8, 1, 1 + Math.floor(hash(wx * 19) * 3), '#a9c3da') // icy drips
-            if (hash(wx * 29) < 0.03) rect(x + i, y + 1, 1, 1, '#ffffff')                          // sparkle
         }
-        rect(x, y, w, 6, '#f4f8fc')
-        rect(x, y + 6, w, 1, '#d6e6f4')
-        rect(x, y + 7, w, 1, '#a9c3da')
+        for (let i = 0; i < w; i++) {
+            if (hash(firstTile * 97 + i * 29) < 0.03) rect(x + i, y + 2, 1, 1, '#ffffff') // sparkles in the snow
+        }
     }
 
-    // Wooden planks with grain and nails, a snow cap, and lights + icicles underneath
+    // Terraria-style wooden platform: a thin plank per tile with a little peg underneath,
+    // snow on top, and a string of lights with icicles below.
     drawPlatform(x, w) {
         const y = P(this.position.y)
-        const h = P(this.height)
+        const cols = Math.round(w / TILE)
         const seed = P(this.position.x)
-        rect(x, y, w, h, '#8a5a32')
-        rect(x, y + 4, w, 1, '#b07a44')                 // top highlight
-        rect(x, y + h - 1, w, 1, '#4a2e18')             // bottom shadow
-        for (let i = 0; i < w; i++) {
-            if (hash(seed + i * 3) < 0.2) rect(x + i, y + 6 + Math.floor(hash(seed + i) * (h - 8)), 2, 1, '#74492a') // grain
+        for (let tx = 0; tx < cols; tx++) {
+            const px = x + tx * TILE
+            rect(px, y + 2, TILE, 4, '#a0744b')
+            rect(px, y + 2, TILE, 1, '#c49361')
+            rect(px, y + 5, TILE, 1, '#5e3d23')
+            rect(px + TILE - 1, y + 2, 1, 4, '#7a5536')             // seam between planks
+            if (hash(seed + tx) < 0.6) rect(px + 1 + Math.floor(hash(seed + tx * 3) * 4), y + 3, 2, 1, '#8a6240') // grain
+            if (tx % 2 === 0) {                                      // peg
+                rect(px + 3, y + 6, 2, 2, '#7a5536')
+                rect(px + 3, y + 7, 2, 1, '#4a2e18')
+            }
         }
-        for (let i = 11; i < w - 1; i += 12) {
-            rect(x + i, y + 4, 1, h - 5, '#4a2e18')     // gaps between planks
-            rect(x + i - 8, y + 6, 1, 1, '#2e1d10')     // nails
-            rect(x + i - 8, y + h - 3, 1, 1, '#2e1d10')
+        rect(x - 1, y + 2, 1, 4, '#4a2e18')                          // outlined ends
+        rect(x + w, y + 2, 1, 4, '#4a2e18')
+        rect(x, y - 1, w, 1, SNOW_TILE.outline)                      // snow cap with an outline
+        rect(x, y, w, 2, '#f4f9ff')
+        for (let i = 0; i < w - 2; i += 3) {
+            if (hash(seed + i) < 0.35) {
+                rect(x + i, y - 2, 2, 1, SNOW_TILE.outline)
+                rect(x + i, y - 1, 2, 1, '#f4f9ff')
+            }
         }
-        rect(x - 1, y - 1, w + 2, 4, '#f4f8fc')         // snow cap
-        rect(x - 1, y + 3, w + 2, 1, '#c4d8ea')
-        for (let i = 0; i < w; i += 2) if (hash(seed + i) < 0.45) rect(x + i, y - 2, 2, 1, '#f4f8fc')
 
-        rect(x + 1, y + h, w - 2, 1, '#1b1b1b')         // light wire
+        rect(x + 1, y + 8, w - 2, 1, '#1b1b1b')                      // light wire
         for (let i = 3; i < w - 2; i += 6) {
-            rect(x + i, y + h + 1, 2, 2, lightColor(i / 6))
-            rect(x + i, y + h + 1, 1, 1, 'rgba(255, 255, 255, 0.6)')
-            if (i + 3 < w - 1) rect(x + i + 3, y + h, 1, 1 + Math.floor(hash(seed + i) * 3), '#d6ecff') // icicle
+            rect(x + i, y + 9, 2, 2, lightColor(i / 6))
+            rect(x + i, y + 9, 1, 1, 'rgba(255, 255, 255, 0.6)')
+            if (i + 3 < w - 1) rect(x + i + 3, y + 8, 1, 1 + Math.floor(hash(seed + i) * 3), '#d6ecff') // icicle
         }
     }
+}
+
+// Colour ramps for the two kinds of terrain block (base, light, dark, outline).
+const SNOW_TILE = { base: '#dfeeff', light: '#ffffff', dark: '#b3cbe6', outline: '#6f8fb5' }
+const DIRT_TILE = { base: '#976b4b', light: '#b3845e', dark: '#6f4a31', outline: '#4d3322' }
+
+// One 8×8 terrain block: base colour, a few light/dark speckles, and an outline
+// on each side listed in `open` (the sides that touch air).
+function drawTile(px, py, pal, seed, open) {
+    rect(px, py, TILE, TILE, pal.base)
+    for (let i = 0; i < 6; i++) {
+        const tx = Math.floor(hash(seed * 7 + i * 3) * 7)
+        const ty = Math.floor(hash(seed * 5 + i * 11) * 7)
+        const h = hash(seed * 13 + i)
+        rect(px + tx, py + ty, h < 0.5 ? 2 : 1, 1, h < 0.55 ? pal.light : pal.dark)
+    }
+    if (open.top) {
+        rect(px, py, TILE, 1, pal.outline)
+        rect(px, py + 1, TILE, 1, pal.light)
+    }
+    if (open.left) rect(px, py, 1, TILE, pal.outline)
+    if (open.right) rect(px + TILE - 1, py, 1, TILE, pal.outline)
 }
 
 function buildLevel() {
@@ -472,7 +559,7 @@ function buildLevel() {
         x: g.x, y: GROUND_TOP, width: g.width, height: WORLD_HEIGHT - GROUND_TOP, kind: 'ground'
     }))
     const platforms = PLATFORMS.map(p => new Block({
-        x: p.x, y: GROUND_TOP - p.height, width: p.width, height: 22, kind: 'platform'
+        x: p.x, y: GROUND_TOP - p.height, width: p.width, height: TILE_UNITS, kind: 'platform'
     }))
     return [...ground, ...platforms]
 }
@@ -541,9 +628,9 @@ function drawPresents() {
         if (p.collected) return
         const x = P(p.x - scrollOffset)
         if (x < -20 || x > buffer.width + 20) return
-        const bob = Math.round(Math.sin(frame * 0.05 + i) * 3)
-        const step = Math.floor(frame / 8) + i
-        drawPresent(x, P(p.top) - 3 + bob, step, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
+        const bob = Math.round((Math.sin(frame * 0.03 + i) + 1) * 1.5) // 0–3 pixels, only upward
+        const step = Math.floor(frame / 16) + i                          // slow spin
+        drawPresent(x, P(p.top) - 3 - bob, step, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
     })
 }
 
@@ -590,7 +677,7 @@ function drawCabin() {
     }
 
     // Windows with warm light, a cross frame and snow on the sill
-    ;[46, 74].forEach(wx => {
+    ;[50, 76].forEach(wx => {
         const winX = x + wx, winY = wallTop + 12
         rect(winX - 2, winY - 2, 20, 18, '#3a2210')
         rect(winX, winY, 16, 14, ['#ffd98a', '#ffe3a0', '#ffcf78'][flicker])
@@ -601,28 +688,24 @@ function drawCabin() {
         rect(winX - 20, winY + 24, 56, 1, 'rgba(255, 210, 120, 0.12)') // light on the logs below
     })
 
-    // Wreath between the windows
-    const wrX = x + 66, wrY = wallTop + 6
+    // The open doorway: bright room inside, firelight at the back, a table, and a lintel.
+    // The door posts and the open door are drawn later by drawCabinFront(), on top of the elf.
+    rect(dx - 3, base - DH - 3, DW + 6, 3, '#3a2210')              // lintel
+    rect(dx, base - DH, DW, DH, '#ffe7a8')                          // lit room
+    rect(dx, base - DH, DW, 4, '#f0c878')                           // ceiling beam shadow
+    rect(dx + DW - 7, base - 11, 7, 11, ['#ff9a3c', '#ffb050', '#ff8a2c'][flicker]) // fireplace glow
+    rect(dx + DW - 6, base - 7, 5, 7, '#ffe08a')
+    rect(dx + 3, base - 12, 6, 1, '#c9955a')                        // a table inside
+    rect(dx + 4, base - 11, 1, 11, '#a87848')
+    rect(dx + 7, base - 11, 1, 11, '#a87848')
+
+    // Wreath above the door
+    const wrX = dx + Math.floor(DW / 2), wrY = base - DH - 10
     for (let a = 0; a < 16; a++) {
         const ang = a * Math.PI / 8
         rect(wrX + Math.round(Math.cos(ang) * 4), wrY + Math.round(Math.sin(ang) * 4), 2, 2, a % 3 ? '#2f7a3f' : '#1f5a2c')
     }
     rect(wrX - 1, wrY + 4, 3, 2, '#d42a2a')
-
-    // The open door: bright room inside, firelight at the back, door swung open to the left
-    rect(dx - 3, base - DH - 3, DW + 6, DH + 3, '#3a2210')         // frame
-    rect(dx, base - DH, DW, DH, '#ffe7a8')                          // lit room
-    rect(dx, base - DH, DW, 4, '#f0c878')                           // ceiling beam shadow
-    rect(dx + DW - 6, base - 10, 6, 10, ['#ff9a3c', '#ffb050', '#ff8a2c'][flicker]) // fireplace glow
-    rect(dx + DW - 5, base - 6, 4, 6, '#ffe08a')
-    rect(dx + 2, base - 12, 5, 1, '#c9955a')                        // a table inside
-    rect(dx + 3, base - 11, 1, 11, '#a87848')
-    rect(dx + 5, base - 11, 1, 11, '#a87848')
-    rect(dx - 10, base - DH, 7, DH, '#a0282a')                      // the door itself, swung open
-    rect(dx - 10, base - DH, 1, DH, '#6e1a1c')
-    rect(dx - 5, base - DH + 4, 1, DH - 8, '#c23a3c')
-    disc(dx - 7, base - DH + 9, 2, '#2f7a3f')                       // mini wreath on the door
-    rect(dx - 7, base - DH + 11, 1, 1, '#d42a2a')
 
     // Light spilling out of the door onto the snow, widening as it fades
     ;[[4, 0.5], [12, 0.32], [22, 0.18], [34, 0.08]].forEach(([spread, a], i) => {
@@ -643,6 +726,23 @@ function drawCabin() {
         rect(i, wallTop, 1, 2 + Math.floor(hash(i * 7) * 4), '#d6ecff')          // icicles
         rect(i + 2, wallTop - 1, 2, 2, lightColor((i - eaveL) / 4))               // lights
     }
+}
+
+// Parts of the cabin that sit in front of the elf: the door posts and the open door.
+// Drawing them after the player makes the elf look like he's stepping through the doorway.
+function drawCabinFront() {
+    const x = P(CABIN.x - scrollOffset)
+    const { wallWidth: W, doorX, doorWidth: DW, doorHeight: DH } = CABIN
+    if (x > buffer.width + 20 || x + W < -20) return
+    const base = GROUND_PX + 1
+    const dx = x + doorX
+    rect(dx - 3, base - DH, 3, DH, '#3a2210')                       // left post
+    rect(dx + DW, base - DH, 3, DH, '#3a2210')                      // right post
+    rect(dx - 2, base - DH, 1, DH, '#5a3418')
+    rect(dx - 11, base - DH, 8, DH, '#a0282a')                      // the door, swung open
+    rect(dx - 11, base - DH, 1, DH, '#6e1a1c')
+    rect(dx - 6, base - DH + 4, 1, DH - 8, '#c23a3c')
+    rect(dx - 9, base - DH + 14, 2, 2, '#ffd23f')                   // door handle
 }
 
 // Little sparkles that burst out when a present is collected.
@@ -739,7 +839,7 @@ const finishTime = document.getElementById('finish-time')
 const finishPresents = document.getElementById('finish-presents')
 
 function resetPresents() {
-    presents = PRESENTS.map(p => ({ ...p, top: GROUND_TOP - p.height - PRESENT_SIZE, collected: false }))
+    presents = PRESENTS.map(p => ({ ...p, top: GROUND_TOP - restingHeight(p) - PRESENT_SIZE, collected: false }))
     collected = 0
 }
 resetPresents()
@@ -793,10 +893,12 @@ function animate() {
         updatePlayer()
         if (gameState === 'playing') {
             player.draw()
+            drawCabinFront()
             drawHUD()
         }
     }
 
+    if (gameState !== 'playing') drawCabinFront()
     drawEffects()
     drawSnow() // last, so snow falls in front of everything
 
@@ -875,11 +977,9 @@ function updatePlayer() {
         return
     }
 
-    // Walked into the cabin: the middle of the elf is inside the door, on the ground
-    const playerCenter = playerWorldX + player.width / 2
-    if (playerCenter > DOOR.x + 4
-        && playerCenter < DOOR.x + DOOR.width - 4
-        && player.position.y + player.height >= GROUND_TOP - 1) {
+    // Walked into the cabin: the whole elf must be inside the doorway, standing on the ground.
+    const fullyInside = playerWorldX >= DOOR.x && playerWorldX + player.width <= DOOR.x + DOOR.width
+    if (fullyInside && player.position.y + player.height >= GROUND_TOP - 1) {
         finishGame()
     }
 }
