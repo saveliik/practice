@@ -3172,10 +3172,19 @@ let lastTime = -1, timeBank = 0
 function animate(now) {
     requestAnimationFrame(animate)
     if (lastTime < 0) lastTime = now
-    timeBank += Math.min(250, now - lastTime)   // a long pause (tab in the background) doesn't pile up
+    let dt = Math.min(250, now - lastTime)      // a long pause (tab in the background) doesn't pile up
     lastTime = now
+    // Screens refresh at a steady rate, but the times the browser reports wobble by a
+    // millisecond or so (16.2 ms, 17.1 ms...). Added up as-is, that wobble sometimes gives a
+    // refresh with no game step (the picture freezes for a frame) followed by one with two
+    // (it jumps): a visible hitch. So a time that's within a hair of a normal refresh
+    // interval counts as exactly that interval ("vsync snapping").
+    for (const hz of [60, 120, 90, 144, 30]) {
+        if (Math.abs(dt - 1000 / hz) < 1.5) { dt = 1000 / hz; break }
+    }
+    timeBank += dt
     let steps = 0
-    while (timeBank >= STEP_MS && steps < MAX_STEPS) {
+    while (timeBank >= STEP_MS - 0.01 && steps < MAX_STEPS) {
         gameStep()
         timeBank -= STEP_MS
         steps++
@@ -3194,8 +3203,10 @@ function animate(now) {
     blitPass(PASS.near, k)
     blitPass(PASS.fg, k)
     blitPass(PASS.elf, k)
-    blitPass(PASS.fgOver, k)
-    blitPass(PASS.top, k)
+    if (PASS.fgOver.used) {
+        blitPass(PASS.fgOver, k)
+        blitPass(PASS.top, k)
+    }
 }
 
 // One game step: move everything by 1/60 of a second and draw the scene into the pixel buffer.
@@ -3236,19 +3247,29 @@ function gameStep() {
             drawChopPrompt()
         }
     })
-    drawPass(PASS.fgOver, 1, () => {
-        if (gameState === 'playing' && player.entering) {     // ...but once he's inside, the walls cover him
+    // Once he's inside the doorway the cabin walls cover him: they get their own pass, so
+    // they slide with the rest of the world. Otherwise that pass is skipped entirely and the
+    // snow and HUD go straight on top of the elf in his pass (one canvas fewer to copy).
+    PASS.fgOver.used = gameState === 'playing' && player.entering
+    if (PASS.fgOver.used) {
+        drawPass(PASS.fgOver, 1, () => {
             scrollOffset = Math.floor(drawnScroll / PIXEL) * PIXEL
             drawCabinShell()
             drawCabinLeaf()
-        }
-    })
-    PASS.fgOver.frac = PASS.fg.frac
-    drawPass(PASS.top, 0, () => {
+        })
+        PASS.fgOver.frac = PASS.fg.frac
+    }
+    const topLayer = () => {
         if (gameState === 'playing') drawHUD()
         drawEffects()
         drawSnow()                     // last, so snow falls in front of everything
-    })
+    }
+    if (PASS.fgOver.used) drawPass(PASS.top, 0, topLayer)
+    else {                             // draw on top of the elf, in the same canvas
+        ctx = PASS.elf.ctx
+        topLayer()
+        ctx = PASS.sky.ctx
+    }
 
     updateSound()
 
