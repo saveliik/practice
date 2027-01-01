@@ -2,6 +2,8 @@
     body{
         margin: 0;
         user-select:none;
+        background: #cfe9ff;
+        font-family: sans-serif;
     }
     canvas{
         display:block;
@@ -26,8 +28,56 @@
         display:grid;
         place-items: center;
     }
+
+    /* Menu and finish screens sit on top of the canvas */
+    .screen {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: rgba(0, 0, 0, 0.55);
+        color: white;
+        text-align: center;
+        z-index: 10;
+    }
+    .screen h1 {
+        margin: 0;
+        font-size: 48px;
+    }
+    .screen p {
+        margin: 0;
+        font-size: 18px;
+    }
+    .screen button {
+        padding: 14px 40px;
+        font-size: 22px;
+        font-weight: bold;
+        border: none;
+        border-radius: 12px;
+        background: gold;
+        color: black;
+        cursor: pointer;
+    }
+    .hidden {
+        display: none;
+    }
 </style>
 <canvas></canvas>
+
+<div id="menu" class="screen">
+    <h1>Cube Run</h1>
+    <p>A / D to move, W to jump. Reach the gold finish!</p>
+    <button id="start-button">Start</button>
+</div>
+
+<div id="finish" class="screen hidden">
+    <h1>Level complete!</h1>
+    <p id="finish-time"></p>
+    <button id="again-button">Play again</button>
+</div>
 
 <div id="buttons">
     <button id="left">&lt;-</button>
