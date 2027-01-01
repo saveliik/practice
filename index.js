@@ -195,6 +195,7 @@ const PRESENTS = [
     { x: 2740, height: 170 },
 ]
 const PRESENT_SIZE = 24 // the box part, in world units (12 pixels)
+const PRESENT_HOVER = 4 // pixels of air under a present, so its bob never dips into the surface
 
 // Finds the highest surface (ground = 0, or a platform) directly under a present.
 // No surface under it means it's over a pit, so it keeps its original height.
@@ -215,10 +216,10 @@ const DECORATIONS = [
     { type: 'cane', x: 2960 },
 ]
 
-// The finish: a cabin. You finish by walking into its open door.
-// All cabin measurements below are in pixels, relative to its left wall.
-const CABIN = { x: 3024, wallWidth: 100, wallHeight: 50, roofHeight: 36, doorX: 16, doorWidth: 22, doorHeight: 30 }
-const DOOR = {                                   // the door's opening in world units, for the finish check
+// The finish: an alpine-style chalet. You finish by walking in through its door
+// until you're hidden behind the wall. Cabin measurements are in pixels, relative to its left wall.
+const CABIN = { x: 3000, wallWidth: 110, wallHeight: 52, roofHeight: 56, overhang: 18, doorX: 20, doorWidth: 22, doorHeight: 34 }
+const DOOR = {                                   // the doorway in world units
     x: CABIN.x + CABIN.doorX * PIXEL,
     width: CABIN.doorWidth * PIXEL
 }
@@ -362,25 +363,36 @@ function drawNearHills() {
 }
 
 function drawTree(cx, base, height, index, star) {
+    // Four tiers of branches. Each tier's edge follows a curve (a square root), so it bulges
+    // outward like real branches instead of a straight triangle, and its tips droop down.
     const tiers = 4
     const tierH = Math.floor(height / tiers)
     const top = base - height
     for (let t = 0; t < tiers; t++) {
         const rows = tierH + 4
+        const maxHW = 4 + t * 3 + Math.floor(tierH * 0.5)
         for (let r = 0; r < rows; r++) {
             const y = top + t * tierH + r
-            const hw = 1 + Math.floor(r * 0.75) + t * 3
+            const hw = Math.max(1, Math.round(maxHW * Math.sqrt(r / (rows - 1))))
             rect(cx - hw, y, hw, 1, '#1f5a3a')                 // left side
             rect(cx, y, hw + 1, 1, '#154630')                  // shaded right side
             rect(cx - hw, y, 1, 1, '#2e7a4a')                  // lit edge
             rect(cx - hw - 1, y, 1, 1, '#0b2417')              // dark outline, Terraria-style
             rect(cx + hw + 1, y, 1, 1, '#0b2417')
             if (r > 2 && hash(index * 97 + y) < 0.25) rect(cx - hw + 2, y, 2, 1, '#2a6e44') // needle texture
-            if (r === rows - 1) {                              // snow resting on the branch tips
-                for (let i = -hw; i <= hw; i++) {
-                    if (hash(index * 31 + t * 7 + i) < 0.45) rect(cx + i, y, 1, 1, i < 0 ? '#eef5fb' : '#c9dbea')
+            if (r === rows - 1) {
+                // Drooping branch tips, and rounded clumps of snow resting on them
+                rect(cx - hw - 1, y + 1, 2, 1, '#1f5a3a')
+                rect(cx + hw, y + 1, 2, 1, '#154630')
+                rect(cx - hw - 2, y + 1, 1, 1, '#0b2417')
+                rect(cx + hw + 2, y + 1, 1, 1, '#0b2417')
+                for (let i = -hw; i <= hw; i += 3) {
+                    if (hash(index * 31 + t * 7 + i) < 0.55) {
+                        const sy = y - 1 + Math.round((Math.abs(i) / hw) * 2)   // snow follows the droop
+                        rect(cx + i, sy, 2, 1, i < 0 ? '#eef5fb' : '#c9dbea')
+                        rect(cx + i, sy - 1, 1, 1, i < 0 ? '#ffffff' : '#dfeaf5')
+                    }
                 }
-                rect(cx - hw, y - 1, 2, 1, '#eef5fb')
             }
         }
     }
@@ -489,13 +501,23 @@ class Block {
                 }
             }
         }
+        // Soft rolling snow drifts on top, so the surface curves instead of being a straight line.
+        // They shrink near the ends so pit edges stay rounded. (Only visual: you still walk on y.)
         for (let i = 0; i < w; i++) {
-            if (hash(firstTile * 97 + i * 29) < 0.03) rect(x + i, y + 2, 1, 1, '#ffffff') // sparkles in the snow
+            const wx = P(this.position.x) + i
+            const edge = Math.min(i, w - 1 - i)
+            const drift = Math.min(Math.floor(edge / 2), Math.max(0, Math.round(1.3 + Math.sin(wx * 0.09) * 1.3 + Math.sin(wx * 0.031 + 1) * 1.1)))
+            if (drift > 0) {
+                rect(x + i, y - drift, 1, drift + 1, SNOW_TILE.base)
+                rect(x + i, y - drift - 1, 1, 1, SNOW_TILE.outline)
+                rect(x + i, y - drift, 1, 1, SNOW_TILE.light)
+            }
+            if (hash(firstTile * 97 + i * 29) < 0.03) rect(x + i, y + 2, 1, 1, '#ffffff') // sparkles
         }
     }
 
-    // Terraria-style wooden platform: a thin plank per tile with a little peg underneath,
-    // snow on top, and a string of lights with icicles below.
+    // Terraria-style wooden platform: a thin plank per tile with rounded ends and little curved
+    // brackets underneath, a lumpy pillow of snow on top, and lights with icicles below.
     drawPlatform(x, w) {
         const y = P(this.position.y)
         const cols = Math.round(w / TILE)
@@ -505,22 +527,27 @@ class Block {
             rect(px, y + 2, TILE, 4, '#a0744b')
             rect(px, y + 2, TILE, 1, '#c49361')
             rect(px, y + 5, TILE, 1, '#5e3d23')
-            rect(px + TILE - 1, y + 2, 1, 4, '#7a5536')             // seam between planks
+            rect(px + TILE - 1, y + 3, 1, 2, '#7a5536')             // seam between planks
             if (hash(seed + tx) < 0.6) rect(px + 1 + Math.floor(hash(seed + tx * 3) * 4), y + 3, 2, 1, '#8a6240') // grain
-            if (tx % 2 === 0) {                                      // peg
-                rect(px + 3, y + 6, 2, 2, '#7a5536')
-                rect(px + 3, y + 7, 2, 1, '#4a2e18')
+            if (tx % 2 === 0) {                                      // curved bracket
+                rect(px + 2, y + 6, 4, 1, '#7a5536')
+                rect(px + 3, y + 7, 2, 1, '#5e3d23')
             }
         }
-        rect(x - 1, y + 2, 1, 4, '#4a2e18')                          // outlined ends
-        rect(x + w, y + 2, 1, 4, '#4a2e18')
-        rect(x, y - 1, w, 1, SNOW_TILE.outline)                      // snow cap with an outline
-        rect(x, y, w, 2, '#f4f9ff')
-        for (let i = 0; i < w - 2; i += 3) {
-            if (hash(seed + i) < 0.35) {
-                rect(x + i, y - 2, 2, 1, SNOW_TILE.outline)
-                rect(x + i, y - 1, 2, 1, '#f4f9ff')
-            }
+        // Rounded plank ends
+        ;[[x - 1, 1], [x + w, -1]].forEach(([ex, dir]) => {
+            rect(ex, y + 3, 1, 2, '#4a2e18')
+            rect(ex - dir, y + 2, 1, 1, '#4a2e18')
+            rect(ex - dir, y + 5, 1, 1, '#4a2e18')
+        })
+        // Snow cap: thickest in the middle, thinner at the ends, with little lumps
+        for (let i = 0; i < w; i++) {
+            const edge = Math.min(i, w - 1 - i)
+            const lump = Math.round(Math.sin((seed + i) * 0.5) * 0.8 + 0.8)
+            const h = Math.min(2 + Math.floor(edge / 3), 2 + lump)
+            rect(x + i, y + 2 - h, 1, h, '#f4f9ff')
+            rect(x + i, y + 1 - h, 1, 1, SNOW_TILE.outline)
+            rect(x + i, y + 2 - h, 1, 1, '#ffffff')
         }
 
         rect(x + 1, y + 8, w - 2, 1, '#1b1b1b')                      // light wire
@@ -537,21 +564,32 @@ const SNOW_TILE = { base: '#dfeeff', light: '#ffffff', dark: '#b3cbe6', outline:
 const DIRT_TILE = { base: '#976b4b', light: '#b3845e', dark: '#6f4a31', outline: '#4d3322' }
 
 // One 8×8 terrain block: base colour, a few light/dark speckles, and an outline
-// on each side listed in `open` (the sides that touch air).
+// on each side listed in `open` (the sides that touch air). Where two open sides meet,
+// the corner is rounded off, like Terraria's block corners.
+const CORNER_CUT = [3, 1, 1]   // how many pixels each of the top rows is pulled in at a rounded corner
+
 function drawTile(px, py, pal, seed, open) {
-    rect(px, py, TILE, TILE, pal.base)
+    const roundL = open.top && open.left, roundR = open.top && open.right
+    for (let r = 0; r < TILE; r++) {
+        const cl = roundL ? (CORNER_CUT[r] || 0) : 0
+        const cr = roundR ? (CORNER_CUT[r] || 0) : 0
+        rect(px + cl, py + r, TILE - cl - cr, 1, pal.base)
+        if (open.left) rect(px + cl, py + r, 1, 1, pal.outline)
+        if (open.right) rect(px + TILE - 1 - cr, py + r, 1, 1, pal.outline)
+    }
     for (let i = 0; i < 6; i++) {
-        const tx = Math.floor(hash(seed * 7 + i * 3) * 7)
-        const ty = Math.floor(hash(seed * 5 + i * 11) * 7)
+        const tx = 1 + Math.floor(hash(seed * 7 + i * 3) * 5)
+        const ty = 2 + Math.floor(hash(seed * 5 + i * 11) * 5)
         const h = hash(seed * 13 + i)
         rect(px + tx, py + ty, h < 0.5 ? 2 : 1, 1, h < 0.55 ? pal.light : pal.dark)
     }
     if (open.top) {
-        rect(px, py, TILE, 1, pal.outline)
-        rect(px, py + 1, TILE, 1, pal.light)
+        const cl = roundL ? CORNER_CUT[0] : 0, cr = roundR ? CORNER_CUT[0] : 0
+        rect(px + cl, py, TILE - cl - cr, 1, pal.outline)
+        rect(px + cl, py + 1, TILE - cl - cr, 1, pal.light)
+        if (roundL) rect(px + 1, py + 1, 2, 1, pal.outline)   // the curve of the corner
+        if (roundR) rect(px + TILE - 3, py + 1, 2, 1, pal.outline)
     }
-    if (open.left) rect(px, py, 1, TILE, pal.outline)
-    if (open.right) rect(px + TILE - 1, py, 1, TILE, pal.outline)
 }
 
 function buildLevel() {
@@ -630,119 +668,247 @@ function drawPresents() {
         if (x < -20 || x > buffer.width + 20) return
         const bob = Math.round((Math.sin(frame * 0.03 + i) + 1) * 1.5) // 0–3 pixels, only upward
         const step = Math.floor(frame / 16) + i                          // slow spin
-        drawPresent(x, P(p.top) - 3 - bob, step, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
+        drawPresent(x, P(p.top) - 3 - PRESENT_HOVER - bob, step, PRESENT_PALETTES[i % PRESENT_PALETTES.length])
     })
 }
 
 // =====================================================================
-//  THE CABIN (finish)
+//  THE CABIN (finish): an alpine-style chalet
 // =====================================================================
-function drawCabin() {
+// The cabin is drawn in three layers so the elf can walk *into* it:
+//   drawCabinBack()  – the lit room behind the doorway, chimney smoke, light on the snow
+//   drawCabinShell() – walls, roof, windows, decorations, with the doorway left open
+//   drawCabinLeaf()  – the open door, which swings out in front of everything
+// Normally the shell is drawn before the elf. Once he steps into the doorway,
+// the shell is drawn after him instead, so he disappears behind the wall.
+
+function cabinGeometry() {
     const x = P(CABIN.x - scrollOffset)
-    const { wallWidth: W, wallHeight: H, roofHeight: RH, doorX, doorWidth: DW, doorHeight: DH } = CABIN
-    if (x > buffer.width + 20 || x + W < -20) return
     const base = GROUND_PX + 1
-    const wallTop = base - H
-    const flicker = Math.floor(frame / 6) % 3           // firelight flicker: 0, 1 or 2
-
-    // Warm glow around the open door (drawn first, behind the cabin)
-    const dx = x + doorX
-    ;[[24, 0.07], [16, 0.1], [9, 0.14]].forEach(([grow, a]) => {
-        rect(dx - grow, base - DH - grow, DW + grow * 2, DH + grow, `rgba(255, 200, 100, ${a})`)
-    })
-
-    // Chimney (behind the roof) with smoke puffs drifting up
-    const chX = x + W - 26
-    rect(chX, wallTop - RH + 4, 11, RH, '#6e6a72')
-    for (let r = 0; r < RH; r += 4) {
-        for (let i = (r / 4) % 2 ? 0 : 3; i < 11; i += 6) rect(chX + i, wallTop - RH + 4 + r, 5, 1, '#4e4a52')
+    const wallTop = base - CABIN.wallHeight
+    return {
+        x, base, wallTop,
+        dx: x + CABIN.doorX,                          // door's left edge
+        archR: Math.floor(CABIN.doorWidth / 2),       // the door has a round (arched) top
+        apexX: x + Math.floor(CABIN.wallWidth / 2),
+        half: Math.floor(CABIN.wallWidth / 2) + CABIN.overhang,
+        visible: x < buffer.width + 60 && x + CABIN.wallWidth > -60
     }
-    rect(chX - 1, wallTop - RH + 2, 13, 3, '#f4f8fc')
+}
+
+// Left/right edge of the arched doorway on pixel row y (null above or below it).
+function doorSpan(g, y) {
+    const DW = CABIN.doorWidth, DH = CABIN.doorHeight
+    const archBaseY = g.base - DH + g.archR
+    if (y >= g.base || y < g.base - DH) return null
+    if (y >= archBaseY) return [g.dx, g.dx + DW]
+    const dy = archBaseY - y
+    const half = Math.floor(Math.sqrt(Math.max(0, g.archR * g.archR - dy * dy)))
+    return [g.dx + g.archR - half, g.dx + g.archR + half]
+}
+
+// Underside of the roof at column px. (1 - t)^1.4 makes the roof steep near the top and
+// flatten out towards the long overhanging eaves: the "swoop" of alpine chalet roofs.
+function roofY(g, px) {
+    const t = Math.min(1, Math.abs(px - g.apexX) / g.half)
+    return Math.round(g.wallTop - 4 - (CABIN.roofHeight - 4) * Math.pow(1 - t, 1.4))
+}
+
+function drawCabinBack() {
+    const g = cabinGeometry()
+    if (!g.visible) return
+    const { base, dx } = g
+    const DW = CABIN.doorWidth, DH = CABIN.doorHeight
+    const flicker = Math.floor(frame / 6) % 3
+
+    // The lit room seen through the door (the shell covers everything outside the arch)
+    rect(dx, base - DH, DW, DH, '#ffe7a8')
+    rect(dx, base - DH, DW, 8, '#f6d18a')
+    rect(dx + DW - 8, base - 12, 8, 12, ['#ff9a3c', '#ffb050', '#ff8a2c'][flicker]) // fireplace
+    disc(dx + DW - 4, base - 4, 3, '#ffe08a')
+    rect(dx + 3, base - 13, 7, 1, '#c9955a')                                          // table
+    rect(dx + 4, base - 12, 1, 12, '#a87848')
+    rect(dx + 8, base - 12, 1, 12, '#a87848')
+    rect(dx + 2, base - 2, DW - 4, 2, '#c84a3a')                                      // rug
+
+    // Chimney: rounded stones, with smoke puffs drifting up
+    const chX = g.apexX + 20
+    const chTop = g.wallTop - CABIN.roofHeight + 2
+    const chBottom = roofY(g, chX) + 2
+    rect(chX, chTop, 12, chBottom - chTop, '#6e6a72')
+    for (let y = chTop; y < chBottom; y += 4) {
+        for (let i = ((y - chTop) / 4) % 2 ? 0 : 3; i < 12; i += 6) {
+            rect(chX + i, y, 5, 3, '#86828c')
+            rect(chX + i, y, 5, 1, '#a09ca6')
+            rect(chX + i + 4, y, 1, 3, '#55515a')
+        }
+    }
+    disc(chX + 6, chTop - 1, 4, '#f4f8fc', '#d6e6f4')      // rounded snow cap
+    rect(chX - 1, chTop - 1, 14, 2, '#f4f8fc')
     for (let i = 0; i < 5; i++) {
         const t = (frame * 0.3 + i * 20) % 100
         const a = 0.35 * (1 - t / 100)
-        disc(chX + 5 + Math.round(Math.sin((t + i * 30) * 0.08) * 4), wallTop - RH - Math.round(t * 0.5), 2 + Math.floor(t / 30), `rgba(210, 220, 230, ${a})`)
+        disc(chX + 6 + Math.round(Math.sin((t + i * 30) * 0.08) * 4), chTop - 6 - Math.round(t * 0.5),
+            2 + Math.floor(t / 30), `rgba(210, 220, 230, ${a})`)
     }
-
-    // Log walls: one log every 6 pixels, with a highlight, a shadow, and round ends at the corners
-    for (let y = wallTop; y < base; y += 6) {
-        rect(x, y, W, 6, '#7a4a28')
-        rect(x, y, W, 1, '#9a6236')
-        rect(x, y + 5, W, 1, '#4a2c16')
-        for (let i = 0; i < W; i++) if (hash(y * 131 + i) < 0.08) rect(x + i, y + 2 + Math.floor(hash(i + y) * 2), 3, 1, '#6a3f22')
-        ;[x - 2, x + W + 1].forEach(ex => {
-            disc(ex, y + 3, 3, '#b07a44')
-            rect(ex, y + 3, 1, 1, '#7a4a28')
-        })
-    }
-
-    // Windows with warm light, a cross frame and snow on the sill
-    ;[50, 76].forEach(wx => {
-        const winX = x + wx, winY = wallTop + 12
-        rect(winX - 2, winY - 2, 20, 18, '#3a2210')
-        rect(winX, winY, 16, 14, ['#ffd98a', '#ffe3a0', '#ffcf78'][flicker])
-        rect(winX, winY + 10, 16, 4, '#ffb85c')
-        rect(winX + 7, winY, 2, 14, '#5a3418')
-        rect(winX, winY + 6, 16, 2, '#5a3418')
-        rect(winX - 3, winY + 16, 22, 2, '#f4f8fc')
-        rect(winX - 20, winY + 24, 56, 1, 'rgba(255, 210, 120, 0.12)') // light on the logs below
-    })
-
-    // The open doorway: bright room inside, firelight at the back, a table, and a lintel.
-    // The door posts and the open door are drawn later by drawCabinFront(), on top of the elf.
-    rect(dx - 3, base - DH - 3, DW + 6, 3, '#3a2210')              // lintel
-    rect(dx, base - DH, DW, DH, '#ffe7a8')                          // lit room
-    rect(dx, base - DH, DW, 4, '#f0c878')                           // ceiling beam shadow
-    rect(dx + DW - 7, base - 11, 7, 11, ['#ff9a3c', '#ffb050', '#ff8a2c'][flicker]) // fireplace glow
-    rect(dx + DW - 6, base - 7, 5, 7, '#ffe08a')
-    rect(dx + 3, base - 12, 6, 1, '#c9955a')                        // a table inside
-    rect(dx + 4, base - 11, 1, 11, '#a87848')
-    rect(dx + 7, base - 11, 1, 11, '#a87848')
-
-    // Wreath above the door
-    const wrX = dx + Math.floor(DW / 2), wrY = base - DH - 10
-    for (let a = 0; a < 16; a++) {
-        const ang = a * Math.PI / 8
-        rect(wrX + Math.round(Math.cos(ang) * 4), wrY + Math.round(Math.sin(ang) * 4), 2, 2, a % 3 ? '#2f7a3f' : '#1f5a2c')
-    }
-    rect(wrX - 1, wrY + 4, 3, 2, '#d42a2a')
 
     // Light spilling out of the door onto the snow, widening as it fades
     ;[[4, 0.5], [12, 0.32], [22, 0.18], [34, 0.08]].forEach(([spread, a], i) => {
         rect(dx - spread, base - 1 + i, DW + spread * 2, 2, `rgba(255, 215, 130, ${a})`)
     })
-
-    // Roof: thick snow on top, dark wood underneath, icicles and lights along the edge
-    const apexX = x + Math.floor(W / 2)
-    for (let r = 0; r < RH; r++) {
-        const y = wallTop - RH + r
-        const hw = Math.floor((r / RH) * (W / 2 + 10)) + 2
-        rect(apexX - hw, y, hw * 2, 1, '#f4f8fc')
-        rect(apexX, y, hw, 1, '#d6e6f4')                              // shaded right half
-        if (r > RH - 4) rect(apexX - hw, y, hw * 2, 1, '#3a2414')     // wooden eave
-    }
-    const eaveL = apexX - (W / 2 + 12), eaveR = apexX + W / 2 + 12
-    for (let i = eaveL; i < eaveR; i += 4) {
-        rect(i, wallTop, 1, 2 + Math.floor(hash(i * 7) * 4), '#d6ecff')          // icicles
-        rect(i + 2, wallTop - 1, 2, 2, lightColor((i - eaveL) / 4))               // lights
-    }
 }
 
-// Parts of the cabin that sit in front of the elf: the door posts and the open door.
-// Drawing them after the player makes the elf look like he's stepping through the doorway.
-function drawCabinFront() {
-    const x = P(CABIN.x - scrollOffset)
-    const { wallWidth: W, doorX, doorWidth: DW, doorHeight: DH } = CABIN
-    if (x > buffer.width + 20 || x + W < -20) return
-    const base = GROUND_PX + 1
-    const dx = x + doorX
-    rect(dx - 3, base - DH, 3, DH, '#3a2210')                       // left post
-    rect(dx + DW, base - DH, 3, DH, '#3a2210')                      // right post
-    rect(dx - 2, base - DH, 1, DH, '#5a3418')
-    rect(dx - 11, base - DH, 8, DH, '#a0282a')                      // the door, swung open
-    rect(dx - 11, base - DH, 1, DH, '#6e1a1c')
-    rect(dx - 6, base - DH + 4, 1, DH - 8, '#c23a3c')
-    rect(dx - 9, base - DH + 14, 2, 2, '#ffd23f')                   // door handle
+function drawCabinShell() {
+    const g = cabinGeometry()
+    if (!g.visible) return
+    const { x, base, wallTop, dx, apexX, half } = g
+    const W = CABIN.wallWidth, DW = CABIN.doorWidth, DH = CABIN.doorHeight
+    const flicker = Math.floor(frame / 6) % 3
+
+    // Gable: vertical boards filling the triangle under the roof
+    for (let px = x; px < x + W; px++) {
+        const yb = roofY(g, px)
+        if (yb >= wallTop) continue
+        rect(px, yb, 1, wallTop - yb, (px - x) % 6 === 0 ? '#5a361c' : '#8a5a32')
+    }
+    // Round attic window in the gable
+    const awY = wallTop - 18
+    disc(apexX, awY, 7, '#3a2210')
+    disc(apexX, awY, 5, ['#ffd98a', '#ffe3a0', '#ffcf78'][flicker])
+    rect(apexX - 5, awY, 11, 1, '#5a3418')
+    rect(apexX, awY - 5, 1, 11, '#5a3418')
+
+    // Log walls, one pixel row at a time so the arched doorway can be left open
+    for (let y = wallTop; y < base - 6; y++) {
+        const r = (y - wallTop) % 6
+        const color = r === 0 ? '#a46c3c' : r === 5 ? '#4a2c16' : r === 4 ? '#6a3f22' : '#7f4e2a'
+        const span = doorSpan(g, y)
+        if (span) {
+            rect(x, y, span[0] - x, 1, color)
+            rect(span[1], y, x + W - span[1], 1, color)
+        } else {
+            rect(x, y, W, 1, color)
+        }
+        if (r === 2) {
+            for (let i = 0; i < W; i += 1) {
+                if (hash(y * 131 + i) < 0.06 && !(span && x + i >= span[0] - 3 && x + i < span[1] + 3)) rect(x + i, y, 3, 1, '#6a3f22')
+            }
+        }
+    }
+    for (let y = wallTop; y < base - 6; y += 6) {          // round log ends at the corners
+        ;[x - 2, x + W + 1].forEach(ex => {
+            disc(ex, y + 3, 3, '#b07a44', '#8a5a32')
+            rect(ex, y + 3, 1, 1, '#6a3f22')
+        })
+    }
+
+    // Stone foundation: rounded stones with lit tops
+    for (let i = 0, n = 0; i < W + 4; n++) {
+        const sw = 5 + Math.floor(hash(n + 900) * 4)
+        const sx = x - 2 + i
+        const span = doorSpan(g, base - 3)
+        if (!(span && sx + sw > span[0] && sx < span[1])) {
+            rect(sx + 1, base - 6, sw - 2, 1, '#a9a9b3')
+            rect(sx, base - 5, sw, 4, '#8a8a94')
+            rect(sx + 1, base - 1, sw - 2, 1, '#55555e')
+            rect(sx, base - 5, 1, 4, '#6e6e78')
+        }
+        i += sw
+    }
+
+    // Arched door frame, following the curve of the doorway
+    for (let y = base - DH - 2; y < base; y++) {
+        const span = doorSpan(g, y) || doorSpan(g, y + 1) || doorSpan(g, y + 2)
+        if (!span) continue
+        rect(span[0] - 2, y, 2, 1, '#3a2210')
+        rect(span[1], y, 2, 1, '#3a2210')
+        if (!doorSpan(g, y)) rect(span[0], y, span[1] - span[0], 1, '#3a2210')
+    }
+
+    // Windows with arched tops, green shutters with heart cut-outs, and flower boxes with pine boughs
+    ;[52, 84].forEach(wx => {
+        const winX = x + wx, winY = wallTop + 12, ww = 14, wh = 16
+        for (let y = 0; y < wh; y++) {
+            const dy = Math.max(0, 7 - y)
+            const inset = 7 - Math.floor(Math.sqrt(Math.max(0, 49 - dy * dy)))
+            rect(winX - 1 + inset, winY + y - 1, ww + 2 - inset * 2, 1, '#3a2210')
+            rect(winX + inset, winY + y, ww - inset * 2, 1, ['#ffd98a', '#ffe3a0', '#ffcf78'][flicker])
+        }
+        rect(winX, winY + 12, ww, 4, '#ffb85c')
+        rect(winX + 6, winY, 2, wh, '#5a3418')
+        rect(winX, winY + 8, ww, 2, '#5a3418')
+        ;[winX - 6, winX + ww + 1].forEach(sx => {              // shutters
+            rect(sx, winY, 5, wh, '#2f6b3f')
+            rect(sx, winY, 5, 1, '#3f8a52')
+            rect(sx + (sx < winX ? 0 : 4), winY, 1, wh, '#1f4a2b')
+            rect(sx + 1, winY + 6, 1, 1, '#1b2e1f')             // heart cut-out
+            rect(sx + 3, winY + 6, 1, 1, '#1b2e1f')
+            rect(sx + 1, winY + 7, 3, 1, '#1b2e1f')
+            rect(sx + 2, winY + 8, 1, 1, '#1b2e1f')
+        })
+        rect(winX - 2, winY + wh, ww + 4, 4, '#6a3f22')          // flower box
+        rect(winX - 2, winY + wh, ww + 4, 1, '#8a5a32')
+        for (let i = 0; i < 5; i++) disc(winX + 1 + i * 3, winY + wh - 1, 2, '#2f7a3f', '#1f5a2c') // pine boughs
+        rect(winX + 3, winY + wh - 2, 1, 1, '#e02b2b')           // berries
+        rect(winX + 9, winY + wh - 3, 1, 1, '#e02b2b')
+        rect(winX - 3, winY + wh - 4, ww + 6, 1, 'rgba(244, 248, 252, 0.9)') // snow on the boughs
+    })
+
+    // Wreath above the door, and a glowing lantern beside it
+    const wrX = dx + g.archR, wrY = base - DH - 8
+    for (let a = 0; a < 16; a++) {
+        const ang = a * Math.PI / 8
+        rect(wrX + Math.round(Math.cos(ang) * 4), wrY + Math.round(Math.sin(ang) * 4), 2, 2, a % 3 ? '#2f7a3f' : '#1f5a2c')
+    }
+    rect(wrX - 1, wrY + 4, 3, 2, '#d42a2a')
+    const lnX = dx + DW + 5, lnY = base - 28
+    disc(lnX + 2, lnY + 4, 9, 'rgba(255, 210, 120, 0.1)')
+    rect(lnX + 2, lnY - 3, 1, 3, '#1b1b1b')
+    rect(lnX, lnY, 5, 7, '#1b1b1b')
+    rect(lnX + 1, lnY + 1, 3, 5, ['#ffd23f', '#ffe27a', '#ffc21f'][flicker])
+    rect(lnX - 1, lnY, 7, 1, '#1b1b1b')
+
+    // Roof: a carved wooden edge with scalloped trim, a thick lumpy layer of snow,
+    // lights strung along the edge and icicles under the eaves. Drawn column by column
+    // so every part follows the swooping curve.
+    for (let px = apexX - half; px <= apexX + half; px++) {
+        const yb = roofY(g, px)
+        const t = Math.abs(px - apexX) / half
+        rect(px, yb - 4, 1, 4, '#5a361c')                                 // wooden barge board
+        rect(px, yb - 4, 1, 1, '#7a4e2a')
+        const scallop = Math.round(2 * Math.sin(Math.PI * (((px % 6) + 6) % 6) / 6))
+        if (scallop > 0) rect(px, yb, 1, scallop, '#3a2210')              // carved trim
+        const snow = 5 + Math.round(1.5 + Math.sin(px * 0.35) * 1.2 + Math.sin(px * 0.13) * 0.8) // lumpy snow
+        const top = yb - 4 - snow
+        rect(px, top, 1, snow, px < apexX ? '#f4f8fc' : '#d6e6f4')
+        rect(px, top - 1, 1, 1, SNOW_TILE.outline)
+        rect(px, top, 1, 1, '#ffffff')
+        if (t > 0.45 && hash(px * 7) < 0.3) rect(px, yb + scallop, 1, 1 + Math.floor(hash(px * 13) * 4), '#d6ecff') // icicles
+        if (((px % 6) + 6) % 6 === 3) rect(px, yb + 1, 2, 2, lightColor(Math.floor(px / 6)))   // lights
+    }
+
+    // Warm glow from the doorway on the wall around it
+    disc(dx + g.archR, base - 14, 22, 'rgba(255, 200, 100, 0.06)')
+    disc(dx + g.archR, base - 14, 15, 'rgba(255, 200, 100, 0.06)')
+}
+
+// The open door, swung out towards us: drawn after the elf, so he passes behind it.
+function drawCabinLeaf() {
+    const g = cabinGeometry()
+    if (!g.visible) return
+    const { base, dx } = g
+    const DH = CABIN.doorHeight
+    const lx = dx - 11, lw = 8
+    for (let y = base - DH + 2; y < base; y++) {
+        const dy = Math.max(0, base - DH + 6 - y)              // rounded top to match the arch
+        const inset = Math.min(lw, Math.round(dy * 0.9))
+        rect(lx + inset, y, lw - inset, 1, '#a0282a')
+        rect(lx + inset, y, 1, 1, '#6e1a1c')
+    }
+    rect(lx + 4, base - DH + 8, 1, DH - 12, '#c23a3c')
+    rect(lx + 2, base - 16, 2, 2, '#ffd23f')                   // door handle
+    disc(lx + 4, base - DH + 12, 2, '#2f7a3f')                 // mini wreath
+    rect(lx + 4, base - DH + 14, 1, 1, '#d42a2a')
 }
 
 // Little sparkles that burst out when a present is collected.
@@ -790,6 +956,7 @@ class Player {
         this.canJump = false
         this.facingLeft = false
         this.walking = false
+        this.entering = false // true once he steps into the cabin doorway
     }
 
     draw() {
@@ -808,7 +975,7 @@ class Player {
     }
 
     jump() {
-        if (this.canJump) {
+        if (this.canJump && !this.entering) {
             this.velocity.y = -JUMP_STRENGTH
             this.canJump = false
         }
@@ -885,7 +1052,9 @@ function animate() {
     drawTrees()
     drawPits()
     blocks.forEach(block => block.draw())
-    drawCabin()
+    drawCabinBack()
+    const elfInside = gameState === 'playing' && player.entering
+    if (!elfInside) drawCabinShell()   // normally the cabin is behind the elf...
     drawDecorations()
     drawPresents()
 
@@ -893,12 +1062,12 @@ function animate() {
         updatePlayer()
         if (gameState === 'playing') {
             player.draw()
-            drawCabinFront()
-            drawHUD()
+            if (player.entering) drawCabinShell() // ...but once he's inside, the walls cover him
         }
     }
+    drawCabinLeaf()
+    if (gameState === 'playing') drawHUD()
 
-    if (gameState !== 'playing') drawCabinFront()
     drawEffects()
     drawSnow() // last, so snow falls in front of everything
 
@@ -917,7 +1086,13 @@ function updatePlayer() {
 
     player.velocity.x = 0
     player.walking = false
-    if (keys.right.pressed && !keys.left.pressed) {
+    if (player.entering) {
+        // Walking into the cabin: controls are off and he keeps walking right, behind the wall
+        player.velocity.x = MOVE_SPEED
+        player.walking = true
+        player.facingLeft = false
+    }
+    else if (keys.right.pressed && !keys.left.pressed) {
         player.facingLeft = false
         player.walking = true
         if (player.position.x < rightEdge || scrollOffset >= maxScroll) {
@@ -969,7 +1144,7 @@ function updatePlayer() {
         }
     })
 
-    if (keys.left.pressed && keys.right.pressed) player.jump()
+    if (keys.left.pressed && keys.right.pressed && !player.entering) player.jump()
 
     // Fell into a pit: start again
     if (player.position.y > WORLD_HEIGHT + 100) {
@@ -977,9 +1152,13 @@ function updatePlayer() {
         return
     }
 
-    // Walked into the cabin: the whole elf must be inside the doorway, standing on the ground.
-    const fullyInside = playerWorldX >= DOOR.x && playerWorldX + player.width <= DOOR.x + DOOR.width
-    if (fullyInside && player.position.y + player.height >= GROUND_TOP - 1) {
+    // Entering the cabin: once the whole elf is inside the doorway he walks in on his own.
+    // The level ends when he's fully past the doorway, i.e. hidden behind the wall.
+    const onGround = player.position.y + player.height >= GROUND_TOP - 1
+    if (!player.entering && onGround && playerWorldX >= DOOR.x && playerWorldX + player.width <= DOOR.x + DOOR.width) {
+        player.entering = true
+    }
+    if (player.entering && playerWorldX >= DOOR.x + DOOR.width + 6) {
         finishGame()
     }
 }
