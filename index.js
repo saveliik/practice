@@ -352,9 +352,9 @@ const HOME_CABIN_X = 672
 const CHOP_TREE_HEIGHT = 76                              // pixels; lying down it spans ~144 world units
 const BRIDGE_LENGTH = (CHOP_TREE_HEIGHT - 4) * PIXEL
 const CHOP_SECTIONS = [
-    { ground: 512, platforms: [{ x: 96, height: 64, width: 96 }], axeX: 240,
+    { ground: 512, platforms: [{ x: 96, height: 64, width: 96 }], 
       chopPit: 320, helpers: [{ x: 200, height: 32, width: 64 }], landing: 384 },
-    { ground: 480, platforms: [{ x: 64, height: 80, width: 128 }], axeX: 300,
+    { ground: 480, platforms: [{ x: 64, height: 80, width: 128 }], 
       chopPit: 400, helpers: [{ x: 200, height: 32, width: 48 }, { x: 312, height: 48, width: 48 }], landing: 416 },
 ]
 const PLAIN_PIT_WIDTHS = [64, 80, 96]
@@ -425,7 +425,10 @@ function generateLevel() {
 
     function addChopSection(c) {
         const g = addSection({ ground: c.ground, platforms: c.platforms }, pick(PLAIN_PIT_WIDTHS))
-        AXES.push({ x: g.x + c.axeX })
+        // The axe sits on the section's platform, floating a little above it, so you find
+        // it (and have to jump up for it) before you reach the tree at the far end.
+        const shelf = c.platforms[0]
+        AXES.push({ x: g.x + shelf.x + shelf.width / 2 - 14, height: shelf.height })   // 14 = half the axe's width
         const pitStart = x
         CHOP_SITES.push({ pivot: g.x + g.width - 14, pitStart, pitWidth: c.chopPit })
         c.helpers.forEach(h => PLATFORMS.push({ x: pitStart + h.x, height: h.height, width: h.width }))
@@ -2020,6 +2023,7 @@ class Player {
         this.slipping = false // true while falling into a smashed snowman
         this.stunT = 0        // > 0 while lying in the snow / getting up (counts frames)
         this.chopping = null  // { site, t } while swinging the axe
+        this.fallT = 0        // > 0 once he's dropped into a candy cane pit (counts frames)
     }
 
     draw() {
@@ -2055,6 +2059,10 @@ class Player {
             }
             return
         }
+        if (this.fallT > 0) {                      // falling onto the candy canes: flailing and screaming
+            drawFlailingElf(x, y - ELF_HAT_ROWS, this.fallT, this.facingLeft)
+            return
+        }
         // In the air → jump pose. Walking → 4-frame walk cycle. Standing still → stand pose.
         let sprite = ELF_STAND
         if (!this.canJump) sprite = ELF_JUMP
@@ -2076,6 +2084,64 @@ class Player {
             this.canJump = false
         }
     }
+}
+
+// Falling into a pit: only the body and head of the sprite are used (no arms or legs);
+// the arms and legs are drawn as pixel lines that swing to new positions every 4 frames,
+// so he flails. The whole elf also wobbles (a small rotation), his eyes squeeze shut, his
+// mouth opens in a scream and tears fly off. Only the drawing changes: the physics (his
+// fall) is exactly the same as any other fall.
+const ELF_FLAIL_BODY = editSprite(ELF_BODY, HAND_DOWN_GONE)
+const FLAIL_POSES = [                       // [back arm, front arm, back leg, front leg]: end points
+    [[0, 6], [15, 7], [3, 21], [12, 20]],
+    [[-1, 14], [16, 11], [6, 22], [14, 18]],
+    [[1, 5], [14, 4], [2, 19], [10, 22]],
+    [[-2, 10], [16, 14], [5, 20], [13, 21]],
+]
+// He's drawn unrotated into a small scratch canvas first, then that picture is rotated
+// onto the screen with smoothing off. (Rotating the pixel rectangles directly would blur
+// their edges: the browser anti-aliases shapes, and imageSmoothingEnabled only affects images.)
+let flailCanvas = null
+function drawFlailingElf(screenX, screenY, t, flip) {
+    if (!flailCanvas) {
+        flailCanvas = document.createElement('canvas')
+        flailCanvas.width = 26
+        flailCanvas.height = 30
+    }
+    renderTo(flailCanvas, () => {
+        ctx.clearRect(0, 0, 26, 30)
+        drawFlailParts(5, 3, t, flip)
+    })
+    ctx.save()
+    ctx.imageSmoothingEnabled = false
+    ctx.translate(screenX + 7, screenY + 12)
+    ctx.rotate(Math.round(Math.sin(t * 0.7) * 2) * 0.12)       // snaps between a few tilts
+    ctx.drawImage(flailCanvas, -12, -15)
+    ctx.restore()
+    if (t % 5 === 0) {                                          // tears flying off
+        const fx = c => flip ? 14 - c : c
+        effects.push({ x: screenX + fx(11), y: screenY + 7, vx: (flip ? 1 : -1) * (0.4 + Math.random() * 0.6),
+            vy: -1.2 - Math.random(), life: 20, gravity: 0.05, color: '#8fd3ff' })
+    }
+}
+
+function drawFlailParts(x, y, t, flip) {
+    const fx = c => flip ? 14 - c : c            // mirror a column when he faces left
+    const pose = FLAIL_POSES[Math.floor(t / 4) % FLAIL_POSES.length]
+    const limb = (from, to, color, end) => {
+        const [x0, y0] = [x + fx(from[0]), y + from[1]], [x1, y1] = [x + fx(to[0]), y + to[1]]
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) pixelLine(x0 + dx, y0 + dy, x1 + dx, y1 + dy, '#2a1a12')
+        pixelLine(x0, y0, x1, y1, color)
+        rect(x1 - 1, y1 - 1, 3, 3, '#2a1a12')
+        rect(x1 - (flip ? 1 : 0), y1 - 1 + (end === 'boot' ? 1 : 0), 2, 2, end === 'boot' ? ELF_COLORS.B : ELF_COLORS.S)
+    }
+    limb([4, 12], pose[0], ELF_COLORS.G, 'hand')     // back arm, behind the body
+    limb([6, 16], pose[2], ELF_COLORS.R, 'boot')     // back leg
+    drawSprite(ELF_FLAIL_BODY, ELF_COLORS, x, y, flip)
+    limb([9, 16], pose[3], ELF_COLORS.R, 'boot')     // front leg
+    limb([10, 12], pose[1], ELF_COLORS.G, 'hand')    // front arm, in front
+    rect(x + fx(11) - (flip ? 1 : 0), y + 7, 2, 1, ELF_COLORS.k)      // eye squeezed shut
+    rect(x + fx(9) - (flip ? 1 : 0), y + 9, 2, 2, '#5a1010')          // mouth wide open
 }
 
 // =====================================================================
@@ -2260,6 +2326,45 @@ function playStepSound() {                               // boots pressing into 
 }
 
 let jumpCount = 0
+// The elf's scream: a high "aaaaah!" that rises and then falls away. A buzzy sawtooth
+// wave is the "voice"; two band-pass filters act like a mouth shape (formants), which
+// turns the buzz into a vowel ("ah"). A fast vibrato makes it shaky and panicky, and a
+// bit of breathy noise goes along with it.
+function playScreamSound() {
+    if (!audio) return
+    const t = audio.currentTime, dur = 1.1
+    const osc = audio.createOscillator(), voice = audio.createGain(), out = audio.createGain()
+    osc.type = 'sawtooth'
+    osc.frequency.setValueAtTime(700, t)
+    osc.frequency.exponentialRampToValueAtTime(1150, t + 0.18)
+    osc.frequency.setValueAtTime(1150, t + 0.45)
+    osc.frequency.exponentialRampToValueAtTime(420, t + dur)
+    const lfo = audio.createOscillator(), depth = audio.createGain()
+    lfo.frequency.value = 11
+    depth.gain.value = 45
+    lfo.connect(depth).connect(osc.frequency)
+    osc.connect(voice)
+    ;[[1100, 5, 1], [2700, 7, 0.5]].forEach(([f, q, level]) => {     // the "ah" mouth shape
+        const band = audio.createBiquadFilter(), g = audio.createGain()
+        band.type = 'bandpass'
+        band.frequency.value = f
+        band.Q.value = q
+        g.gain.value = level
+        voice.connect(band).connect(g).connect(out)
+    })
+    out.gain.setValueAtTime(0.0001, t)
+    out.gain.exponentialRampToValueAtTime(0.5, t + 0.05)
+    out.gain.setValueAtTime(0.5, t + 0.5)
+    out.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    out.connect(master)
+    const send = audio.createGain()
+    send.gain.value = 0.35
+    out.connect(send).connect(reverb)
+    osc.start(t); lfo.start(t)
+    osc.stop(t + dur + 0.1); lfo.stop(t + dur + 0.1)
+    noise(0, 0.6, { volume: 0.02, filter: 'bandpass', freq: 1600, q: 1.2, attack: 0.04, wet: 0.3 })
+}
+
 function playJumpSound() {                               // a little "hup!" breath, and now and then a giggle
     jumpCount++
     noise(0, 0.16, { volume: 0.045, filter: 'bandpass', freq: 800, freqEnd: 1800, q: 1.2, attack: 0.02 })
@@ -2534,7 +2639,7 @@ let actionShown = false
 
 function resetChopState() {
     chopSites = CHOP_SITES.map((c, i) => ({ ...c, index: 900 + i, state: 'standing', angle: 0, omega: 0, bounced: false, shake: 0 }))
-    axes = AXES.map(a => ({ ...a, top: GROUND_TOP - AXE_H - 10, collected: false }))
+    axes = AXES.map(a => ({ ...a, top: GROUND_TOP - (a.height || 0) - AXE_H - 10, collected: false }))
     axeCount = 0
 }
 
@@ -3082,8 +3187,16 @@ function updatePlayer() {
     // Footsteps: a crunch in the snow every 15 frames while walking on something
     if (player.walking && player.canJump && frame % 15 === 0) playStepSound()
 
-    // Fell into a pit: start again
-    if (player.position.y > WORLD_HEIGHT + 100) {
+    // Dropped into a pit (his feet are below the ground line): he flails and screams on
+    // the way down. Nothing about the fall itself changes.
+    if (!player.fallT && player.position.y + player.height > GROUND_TOP + 2) {
+        player.fallT = 1
+        playScreamSound()
+    } else if (player.fallT) player.fallT++
+
+    // Fell all the way down: start again. (Waits a moment so the scream and the
+    // animation get to play; by then he's already below the screen.)
+    if (player.position.y > WORLD_HEIGHT + 100 && player.fallT > 45) {
         startGame()
         return
     }
