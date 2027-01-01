@@ -575,17 +575,13 @@ function pixelLine(x0, y0, x1, y1, color) {
 function drawSleigh() {
     if (!sleigh.active && frame >= sleigh.next) {
         sleigh.active = true
-        sleigh.hoHoDone = false
-        if (gameState === 'playing') playHoHoHo()
         sleigh.x = -30 - REINDEER_COUNT * 17
+        sleigh.startX = sleigh.x
+        sleigh.hoPlayed = 0                  // how many times the "ho ho ho" has played this flight
         sleigh.y = 26 + Math.floor(Math.random() * 40)
     }
     if (sleigh.active) {
         sleigh.x += 0.4                                            // slow, stately flight
-        if (!sleigh.hoHoDone && sleigh.x > buffer.width / 2) {      // another "ho ho ho" as he passes overhead
-            sleigh.hoHoDone = true
-            if (gameState === 'playing') playHoHoHo()
-        }
         const sx = Math.round(sleigh.x)
         const bob = k => Math.round(Math.sin(frame * 0.06 + k) * 1.5)
         const sy = sleigh.y + bob(0)
@@ -1819,7 +1815,38 @@ function drawEffects() {
 }
 
 // Present counter in the top-left corner.
+// A tiny 3 × 5 font for the progress percentage
+const DIGIT_FONT = {
+    0: ['###', '#.#', '#.#', '#.#', '###'], 1: ['.#.', '##.', '.#.', '.#.', '###'], 2: ['###', '..#', '###', '#..', '###'],
+    3: ['###', '..#', '.##', '..#', '###'], 4: ['#.#', '#.#', '###', '..#', '..#'], 5: ['###', '#..', '###', '..#', '###'],
+    6: ['###', '#..', '###', '#.#', '###'], 7: ['###', '..#', '.#.', '.#.', '.#.'], 8: ['###', '#.#', '###', '#.#', '###'],
+    9: ['###', '#.#', '###', '..#', '###'], '%': ['#.#', '..#', '.#.', '#..', '#.#'],
+}
+
+// Progress bar across the top, like Geometry Dash: how far the elf is from the start to
+// the cabin door. It fills with candy-cane stripes that slowly slide along, and shows a percentage.
+function drawProgressBar() {
+    const progress = Math.max(0, Math.min(1, (player.position.x + scrollOffset) / DOOR.x))
+    const barW = Math.min(160, Math.floor(buffer.width * 0.45))
+    const x0 = Math.floor((buffer.width - barW) / 2), y0 = 6, h = 5
+    const filled = Math.round(barW * progress)
+    rect(x0 - 2, y0 - 2, barW + 4, h + 4, '#1b1b1b')                 // outline
+    rect(x0 - 1, y0 - 1, barW + 2, h + 2, '#f4f4f4')                 // white rim
+    rect(x0, y0, barW, h, '#2a3550')                                 // empty part
+    for (let i = 0; i < filled; i++) {
+        for (let r = 0; r < h; r++) {
+            const stripe = mod(i + r - Math.floor(frame / 4), 6) < 3  // diagonal stripes that scroll
+            rect(x0 + i, y0 + r, 1, 1, stripe ? '#e02b2b' : '#f4f4f4')
+        }
+    }
+    if (filled > 0) rect(x0, y0, filled, 1, 'rgba(255, 255, 255, 0.35)')   // shine along the top
+    const text = `${Math.floor(progress * 100)}%`
+    drawPixelText(text, x0 + barW + 6, y0, '#1b1b1b', DIGIT_FONT)    // shadow
+    drawPixelText(text, x0 + barW + 5, y0 - 1, '#ffffff', DIGIT_FONT)
+}
+
 function drawHUD() {
+    drawProgressBar()
     rect(3, 3, 44, 20, 'rgba(8, 18, 38, 0.55)')
     drawPresent(5, 5, 0, PRESENT_PALETTES[0])
     ctx.fillStyle = '#ffffff'
@@ -1919,6 +1946,7 @@ function initAudio() {
         return
     }
     buildAudioGraph(audio)
+    loadSounds()
 }
 
 // Sets up the shared parts: master volume, reverb, noise, wind and the music channel.
@@ -1948,6 +1976,13 @@ function buildAudioGraph(context) {
     reverb.connect(reverbLevel).connect(master)
 
     startWind(context)
+    sleighGain = context.createGain()
+    sleighGain.gain.value = 0
+    sleighPan = context.createStereoPanner()
+    const sleighEcho = context.createGain()
+    sleighEcho.gain.value = 0.4
+    sleighGain.connect(sleighPan).connect(master)
+    sleighPan.connect(sleighEcho).connect(reverb)
     musicGain = context.createGain()
     musicGain.gain.value = 0
     musicGain.connect(master)
@@ -2073,42 +2108,28 @@ function playFallSound() {                               // a wobbly "whoooa", t
     noise(0.3, 0.3, { volume: 0.12, filter: 'lowpass', freq: 1000, attack: 0.01 })
 }
 
-// "Ho ho ho": a deep voice made the way speech synthesizers work. A buzzy tone (like
-// vocal cords) goes through two band filters at the frequencies the mouth shapes for
-// an "o" (about 450 Hz and 800 Hz), with a puff of breath for the "h". Lots of reverb,
-// because he's far away up in the sky.
+// "Ho ho ho": a recording (sounds/santa-ho-ho-ho.mp3), cut down to just the laugh. It's
+// loaded once, decoded into an AudioBuffer, and played through its own volume knob
+// (sleighGain) and a stereo panner, so it fades in and out and moves across the speakers
+// with the sleigh. If the file can't load, the game simply carries on without it.
+let hoHoBuffer = null, sleighGain = null, sleighPan = null
+const SLEIGH_VOLUME = 0.16          // quiet: he's far away in the sky
+const HO_HO_AT = [0.3, 0.68]        // play the laugh when the sleigh is 30% and 68% of the way across
+
+function loadSounds() {
+    fetch('sounds/santa-ho-ho-ho.mp3')
+        .then(response => response.arrayBuffer())
+        .then(data => audio.decodeAudioData(data))
+        .then(buffer => { hoHoBuffer = buffer })
+        .catch(() => {})
+}
+
 function playHoHoHo() {
-    if (!audio) return
-    ;[0, 0.36, 0.72].forEach((when, i) => {
-        const t = audio.currentTime + when
-        noise(when, 0.07, { volume: 0.05, filter: 'bandpass', freq: 1400, q: 1, attack: 0.01, wet: 0.5 })  // "h"
-        const voice = audio.createOscillator()
-        voice.type = 'sawtooth'
-        voice.frequency.setValueAtTime(i === 2 ? 120 : 112, t + 0.04)
-        voice.frequency.linearRampToValueAtTime(i === 2 ? 88 : 96, t + 0.34)
-        const env = audio.createGain()
-        env.gain.setValueAtTime(0.0001, t)                  // silent until the "o" starts
-        env.gain.setValueAtTime(0.0001, t + 0.03)
-        env.gain.exponentialRampToValueAtTime(0.38, t + 0.08)
-        env.gain.exponentialRampToValueAtTime(0.0001, t + (i === 2 ? 0.5 : 0.34))
-        const mix = audio.createGain()
-        mix.gain.value = 1
-        ;[[450, 5, 1], [800, 7, 0.5]].forEach(([freq, q, level]) => {
-            const f = audio.createBiquadFilter(), g = audio.createGain()
-            f.type = 'bandpass'
-            f.frequency.value = freq
-            f.Q.value = q
-            g.gain.value = level
-            voice.connect(f).connect(g).connect(mix)
-        })
-        const out = mix.connect(env)
-        out.connect(master)
-        const send = audio.createGain()
-        send.gain.value = 0.8
-        out.connect(send).connect(reverb)
-        voice.start(t)
-        voice.stop(t + 0.6)
-    })
+    if (!audio || !hoHoBuffer) return
+    const src = audio.createBufferSource()
+    src.buffer = hoHoBuffer
+    src.connect(sleighGain)
+    src.start()
 }
 
 // ---- Wind: always on, very quiet, a bit stronger the higher the elf is ----
@@ -2210,10 +2231,24 @@ function updateSound() {
     const height = Math.max(0, Math.min(1, (GROUND_TOP - (player.position.y + player.height)) / 200))
     windGain.gain.setTargetAtTime(playing ? 0.012 + height * 0.04 : 0, now, 0.6)
 
+    // Santa's laugh: its volume follows the sleigh, fading in as it flies into view and
+    // out as it leaves, and it pans from the left speaker to the right as it crosses.
+    let sleighVolume = 0
+    if (sleigh.active && playing) {
+        const travel = (sleigh.x - sleigh.startX) / (buffer.width + 10 - sleigh.startX)   // 0 → 1 across the screen
+        sleighVolume = Math.max(0, Math.min(1, travel / 0.2, (1 - travel) / 0.2)) * SLEIGH_VOLUME
+        sleighPan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, travel * 2 - 1)), now, 0.3)
+        if (sleigh.hoPlayed < HO_HO_AT.length && travel >= HO_HO_AT[sleigh.hoPlayed]) {
+            sleigh.hoPlayed++
+            playHoHoHo()
+        }
+    }
+    sleighGain.gain.setTargetAtTime(sleighVolume, now, 0.4)
+
     // Music: silent far away, fading in as the elf gets closer to the cabin
     const distance = CABIN.x - (player.position.x + scrollOffset)
     const closeness = Math.max(0, Math.min(1, 1 - distance / MUSIC_RANGE))
-    const volume = playing ? Math.pow(closeness, 1.6) * 0.3 : 0
+    const volume = playing ? Math.pow(closeness, 1.6) * 0.17 : 0
     musicGain.gain.setTargetAtTime(volume, now, 0.8)
     if (volume < 0.001) {
         music.songStart = -1                               // start from the top next time
