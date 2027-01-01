@@ -24,8 +24,9 @@ addEventListener('resize', resize)
 // ---------- Physics ----------
 const gravity = 0.5
 const JUMP_STRENGTH = 15 // lower = weaker jump. Max jump height = JUMP_STRENGTH² / (2 × gravity) = 225
-const PLAYER_SPEED = 10
-const SCROLL_SPEED = 5
+// One speed for both walking and scrolling. A jump covers about 60 frames × MOVE_SPEED
+// = 180 units sideways, so gaps in the level are kept under ~120.
+const MOVE_SPEED = 3
 
 // ---------- Level layout ----------
 // All x values are "world" positions. The camera (scrollOffset) moves over them.
@@ -34,35 +35,44 @@ const GROUND_TOP = WORLD_HEIGHT - 40
 
 // Ground pieces: the gaps between them are pits you can fall into.
 const GROUND = [
-    { x: 0,    width: 1100 },
-    // pit (160 wide)
-    { x: 1260, width: 700 },
-    // wide pit (300) with a stepping stone in the middle
-    { x: 2260, width: 500 },
-    // pit (180)
-    { x: 2940, width: 800 },
+    { x: 0,    width: 900 },
+    // pit (100 wide)
+    { x: 1000, width: 700 },
+    // wide pit (220) with a stepping stone in the middle
+    { x: 1920, width: 500 },
+    // pit (110)
+    { x: 2530, width: 700 },
 ]
 
 // Floating platforms: { x, height above ground, width }
 const PLATFORMS = [
     // Section 1: warm-up
-    { x: 500,  height: 100, width: 200 },
-    { x: 800,  height: 180, width: 200 },
+    { x: 400,  height: 80,  width: 160 },
+    { x: 620,  height: 160, width: 160 },
     // Section 2: staircase up to a high ledge
-    { x: 1350, height: 90,  width: 120 },
-    { x: 1520, height: 170, width: 120 },
-    { x: 1700, height: 250, width: 150 },
+    { x: 1100, height: 70,  width: 120 },
+    { x: 1280, height: 140, width: 120 },
+    { x: 1460, height: 210, width: 140 },
     // Stepping stone over the wide pit
-    { x: 2080, height: 40,  width: 140 },
+    { x: 1775, height: 30,  width: 70 },
     // Section 3: narrow platforms
-    { x: 2350, height: 120, width: 80 },
-    { x: 2520, height: 200, width: 80 },
+    { x: 2050, height: 100, width: 70 },
+    { x: 2200, height: 180, width: 70 },
     // Section 4: last hop before the finish
-    { x: 3050, height: 110, width: 160 },
+    { x: 2700, height: 110, width: 140 },
 ]
 
-// The finish area: walking into it ends the level.
-const GOAL = { x: 3500, width: 60, height: 120 }
+// The finish area sits at the very end of the map.
+const GOAL = { x: 3140, width: 60, height: 120 }
+
+// Where the map ends: the end of the last ground piece. The camera and the player stop here.
+const LEVEL_END = GROUND[GROUND.length - 1].x + GROUND[GROUND.length - 1].width
+
+// The pits are the gaps between neighbouring ground pieces.
+const PITS = GROUND.slice(1).map((g, i) => {
+    const before = GROUND[i]
+    return { x: before.x + before.width, width: g.x - (before.x + before.width) }
+})
 
 // ---------- Game objects ----------
 class Player {
@@ -118,6 +128,17 @@ function buildLevel() {
         x: p.x, y: GROUND_TOP - p.height, width: p.width, height: 20, color: 'blue'
     }))
     return [...ground, ...platforms]
+}
+
+// A brown glow in each pit: strongest at the bottom, fading out at ground level.
+function drawPits() {
+    const glow = c.createLinearGradient(0, GROUND_TOP, 0, WORLD_HEIGHT)
+    glow.addColorStop(0, 'rgba(139, 90, 43, 0)')
+    glow.addColorStop(1, 'rgba(110, 60, 20, 0.95)')
+    c.fillStyle = glow
+    PITS.forEach(pit => {
+        c.fillRect(pit.x - scrollOffset, GROUND_TOP, pit.width, WORLD_HEIGHT - GROUND_TOP)
+    })
 }
 
 function drawGoal() {
@@ -179,28 +200,41 @@ function animate() {
     c.setTransform(scale, 0, 0, scale, 0, 0)
 
     // The level is drawn on every screen, so it shows behind the menus too.
+    drawPits()
     blocks.forEach(block => block.draw())
     drawGoal()
 
     if (gameState !== 'playing') return
 
-    // Move the player, or scroll the level when the player reaches the edge.
-    if (keys.right.pressed && !keys.left.pressed && player.position.x < 400) {
-        player.velocity.x = PLAYER_SPEED
+    // Move the player, or scroll the camera when the player reaches a scroll edge.
+    // The edges depend on how wide the visible world is, so phones and desktops behave alike.
+    const viewWidth = canvas.width / scale
+    const rightEdge = Math.min(400, viewWidth * 0.5)
+    const leftEdge = Math.min(100, viewWidth * 0.2)
+    const maxScroll = Math.max(0, LEVEL_END - viewWidth) // the camera stops at the end of the map
+
+    player.velocity.x = 0
+    if (keys.right.pressed && !keys.left.pressed) {
+        if (player.position.x < rightEdge || scrollOffset >= maxScroll) {
+            player.velocity.x = MOVE_SPEED // walk on screen (also at the map's end)
+        } else {
+            scrollOffset = Math.min(maxScroll, scrollOffset + MOVE_SPEED)
+        }
     }
-    else if (keys.left.pressed && !keys.right.pressed && player.position.x > 100) {
-        player.velocity.x = -PLAYER_SPEED
-    }
-    else {
-        player.velocity.x = 0
-        if (keys.right.pressed && !keys.left.pressed) {
-            scrollOffset += SCROLL_SPEED
-        } else if (keys.left.pressed && !keys.right.pressed && scrollOffset > 0) {
-            scrollOffset = Math.max(0, scrollOffset - SCROLL_SPEED)
+    else if (keys.left.pressed && !keys.right.pressed) {
+        if (player.position.x > leftEdge || scrollOffset <= 0) {
+            player.velocity.x = -MOVE_SPEED
+        } else {
+            scrollOffset = Math.max(0, scrollOffset - MOVE_SPEED)
         }
     }
 
     player.update()
+
+    // Keep the player inside the map: it can't walk off either end.
+    const minX = -scrollOffset
+    const maxX = LEVEL_END - player.width - scrollOffset
+    player.position.x = Math.min(maxX, Math.max(minX, player.position.x))
 
     // Landing: the player lands on a block when falling onto its top edge.
     const playerWorldX = player.position.x + scrollOffset
