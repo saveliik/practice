@@ -133,25 +133,24 @@ const RUDOLPH_COLORS = { ...REINDEER_COLORS, N: '#ff3b3b' }  // the lead reindee
 const REINDEER_COUNT = 5
 
 // Santa's head, for peeking out of the cabin's chimney (16 × 16 pixels)
-const SANTA_HEAD = [                         // 18 × 17: round cheeks and a big beard
-    '..............WW',
-    '...........RRRWWW',
-    '.........RRRRRRk',
-    '.......RRRRRRRk',
-    '.....RRRRRRRRRk',
-    '...WWWWWWWWWWWWW',
-    '..WWWWWWWWWWWWWWW',
-    '..SSSSwwSSSwwSSSS',
-    '.SSSSSKSSSSKSSSSS',
-    '.SPPSSSSNNSSSSPPS',
-    '.WWWWWWWWWWWWWWWWW',
-    'WWWWWWWWSSWWWWWWWW',
-    'WWWWWWWWWWWWWWWWW',
-    '.WWWWWWWWWWWWWWWW',
-    '..WWWWWWWWWWWWWW',
-    '...WWWWWWWWWWWW',
-    '.....WWWWWWWW',
-].map(row => row.padEnd(18, '.'))
+const SANTA_HEAD = [                         // 16 × 16
+    '.............WW.',
+    '..........RRRWWW',
+    '.......RRRRRRRk.',
+    '.....RRRRRRRRk..',
+    '....RRRRRRRRRk..',
+    '...WWWWWWWWWWW..',
+    '..WWWWWWWWWWWWW.',
+    '...SSwwSSSwwSS..',
+    '...SSKSSSSKSSS..',
+    '..SPSSSNNSSSPS..',
+    '..WWWWWWWWWWWWW.',
+    '.WWWWWWSSWWWWWWW',
+    '.WWWWWWWWWWWWWW.',
+    '..WWWWWWWWWWWW..',
+    '...WWWWWWWWWW...',
+    '.....WWWWWW.....',
+]
 const SANTA_HAT = SANTA_HEAD.slice(0, 5)     // the hat, drawn separately so it can pop up
 const SANTA_FACE = SANTA_HEAD.slice(5)       // everything from the fur band down
 const SANTA_COLORS = { W: '#f4f4f4', w: '#ffffff', R: '#d42a2a', k: '#8e1b1b', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c', N: '#eea3a0' }
@@ -1545,20 +1544,23 @@ function drawChimneySanta(cx, chTop) {
                 const p = (t - 40) / 44
                 const hatLift = t >= 40 && t < 84 ? Math.round(10 * Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p)) : 0
                 const headY = chTop - shown - jerk
-                drawSprite(SANTA_FACE, SANTA_COLORS, cx - 9, headY + SANTA_HAT.length, true)   // looking towards the elf
-                drawSprite(SANTA_HAT, SANTA_COLORS, cx - 9, headY - hatLift, true)
+                drawSprite(SANTA_FACE, SANTA_COLORS, cx - 8, headY + SANTA_HAT.length, true)   // looking towards the elf
+                drawSprite(SANTA_HAT, SANTA_COLORS, cx - 8, headY - hatLift, true)
                 if (t >= 44 && t < 170) {
                     // Arms flung up, waving side to side: every 7 frames the left and right
                     // arms swap between "high and out" and "lower", with mittens and fur cuffs.
+                    // Short, chunky arms: each sleeve is three pixels thick, ending in a white
+                    // fur cuff and a big black mitten.
                     const wave = Math.floor(t / 7) % 2
                     ;[-1, 1].forEach(side => {
                         const high = (wave === 0) === (side < 0)
-                        const sx = cx + side * 8, sy = chTop - 1
-                        const hx = cx + side * (high ? 16 : 13), hy = chTop - (high ? 20 : 14)
-                        pixelLine(sx, sy, hx, hy, '#d42a2a')
-                        pixelLine(sx + side, sy, hx + side, hy, '#9c1c1c')
-                        rect(hx - 1, hy + 1, 3, 1, '#f4f4f4')
-                        rect(hx - 1, hy - 2, 3, 3, '#1b1b1b')
+                        const sx = cx + side * 8, sy = chTop
+                        const hx = cx + side * (high ? 13 : 12), hy = chTop - (high ? 12 : 8)
+                        for (let k = -1; k <= 1; k++) pixelLine(sx + k, sy, hx + k, hy, k === side ? '#9c1c1c' : '#d42a2a')
+                        rect(hx - 2, hy, 5, 2, '#f4f4f4')           // fur cuff
+                        rect(hx - 2, hy - 4, 5, 4, '#1b1b1b')       // mitten
+                        rect(hx - 1, hy - 4, 2, 1, '#3a3a3a')       // a little shine on it
+                        rect(hx + side * 3, hy - 3, 1, 2, '#1b1b1b') // thumb
                     })
                 }
             } else if (t >= 210) {
@@ -1599,7 +1601,7 @@ function drawChimneySanta(cx, chTop) {
     }
     const rise = Math.min(1, p / 30, (220 - p) / 30)
     clipAboveChimney(chTop, () => {
-        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 9, chTop - Math.round(rise * 13), Math.floor(p / 60) % 2 === 0)
+        drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - Math.round(rise * 13), Math.floor(p / 60) % 2 === 0)
     })
 }
 
@@ -2217,8 +2219,8 @@ function playPresentSound() {                            // a sparkly three-note
 let stepCount = 0
 function playStepSound() {                               // boots pressing into snow: a soft crunch
     stepCount++
-    noise(0, 0.1, { volume: 0.075, filter: 'lowpass', freq: stepCount % 2 ? 800 : 1050, attack: 0.01 })
-    noise(0.02, 0.06, { volume: 0.015, filter: 'bandpass', freq: 2600, q: 1.5, attack: 0.01 })
+    noise(0, 0.11, { volume: 0.14, filter: 'lowpass', freq: stepCount % 2 ? 800 : 1050, attack: 0.01 })
+    noise(0.02, 0.07, { volume: 0.035, filter: 'bandpass', freq: 2600, q: 1.5, attack: 0.01 })
 }
 
 let jumpCount = 0
@@ -2315,14 +2317,12 @@ function playTreeLandSound() {
     }
 }
 
-// ---- Wind: a snowstorm, always on, quiet, a bit stronger the higher the elf is ----
-// A blizzard isn't one broad "whoosh" (that sounds like ocean waves). It's made of:
-//   - howls: noise through NARROW band filters, which leaves a whistling tone, and the
-//     pitch of each howl wanders slowly, like wind whistling past trees
-//   - hiss: very high noise, the sound of snow being blown around
-//   - a little low rumble underneath
-// Each part's pitch or volume is moved by slow oscillators at unrelated speeds, so the
-// pattern never repeats in an obvious, wave-like way.
+// ---- Wind: a whistling winter wind, always on, quiet, a bit stronger up high ----
+// Whistling comes from noise through VERY narrow band filters: so little is let through
+// that what's left is almost a pure tone, a breathy whistle. Two whistles at different
+// pitches slowly slide up and down on their own (oscillators at unrelated speeds), so it
+// sounds like wind gusting past trees instead of a steady beep. A faint low rumble sits
+// underneath. (There's no high hiss any more.)
 function startWind(context) {
     const src = context.createBufferSource()
     src.buffer = noiseBuffer
@@ -2347,16 +2347,14 @@ function startWind(context) {
         src.connect(f).connect(g).connect(windGain)
         return { filter: f, gain: g }
     }
-    const howl1 = layer('bandpass', 720, 10, 2.2)    // whistling howl
-    wobble(howl1.filter.frequency, 0.13, 260)
-    wobble(howl1.filter.frequency, 0.047, 140)
-    wobble(howl1.gain.gain, 0.09, 1.2)
-    const howl2 = layer('bandpass', 1180, 14, 1.4)   // a higher whistle
-    wobble(howl2.filter.frequency, 0.21, 320)
-    wobble(howl2.gain.gain, 0.061, 0.9)
-    const hiss = layer('highpass', 3500, 0.7, 0.22)  // blowing snow
-    wobble(hiss.gain.gain, 0.17, 0.08)
-    layer('lowpass', 160, 0.7, 0.35)                 // rumble
+    const whistle1 = layer('bandpass', 760, 28, 5.5)
+    wobble(whistle1.filter.frequency, 0.11, 240)
+    wobble(whistle1.filter.frequency, 0.043, 120)
+    wobble(whistle1.gain.gain, 0.07, 3)
+    const whistle2 = layer('bandpass', 1240, 34, 3.5)
+    wobble(whistle2.filter.frequency, 0.17, 300)
+    wobble(whistle2.gain.gain, 0.053, 2.2)
+    layer('lowpass', 150, 0.7, 0.3)                  // faint rumble
     src.start()
 }
 
@@ -2496,24 +2494,24 @@ function resetChopState() {
     axeCount = 0
 }
 
-// The axe, drawn as a sprite (14 × 20): a steel head with a sharpened bright edge, light,
-// mid and dark steel for its curve, a wooden handle with a highlight and grain running
+// The axe, drawn as a sprite (14 × 20): a small steel head whose blade sweeps out to sharp
+// points above and below, with a bright sharpened edge and light, mid and dark steel, a wooden handle with a highlight and grain running
 // through the head, and a red leather grip wrapped near the end.
 const AXE = [
-    '..kkkk',
-    '.kWLLMkkkk',
-    'kWLLLMMMDDkkk',
-    'kWLLLMMMDDDDk',
-    'kWLLMMMMDDkgHk',
-    'kWLLLMMMDDkgHk',
-    'kWLLLMMMDDDDk',
-    '.kWLLMkkkkkgHk',
-    '..kkkk....kgHk',
+    '..k',
+    '.kWk',
+    '.kWLkkkkk',
+    'kWLLMMMDDkkgHk',
+    'kWLLMMMDDkkgHk',
+    '.kWLkkkkk.kgHk',
+    '.kWk......kgHk',
+    '..k.......kgHk',
     '..........kgHk',
     '..........kghk',
     '..........kgHk',
     '..........kgHk',
     '..........kghk',
+    '..........kgHk',
     '..........kRRk',
     '..........kRrk',
     '..........kRRk',
