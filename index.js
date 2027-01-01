@@ -151,6 +151,8 @@ const SANTA_HEAD = [
     '...WWWWWWWWWW...',
     '.....WWWWWW.....',
 ]
+const SANTA_HAT = SANTA_HEAD.slice(0, 5)     // the hat, drawn separately so it can pop up
+const SANTA_FACE = SANTA_HEAD.slice(5)       // everything from the fur band down
 const SANTA_COLORS = { W: '#f4f4f4', w: '#ffffff', R: '#d42a2a', k: '#8e1b1b', S: '#f5cba7', K: '#1b1b1b', P: '#e8747c', N: '#eea3a0' }
 
 const LIGHT_COLORS = ['#ff3b3b', '#3bff6b', '#ffd23f', '#3bb6ff']
@@ -252,11 +254,13 @@ const PRESENT_PALETTES = [
 // =====================================================================
 //  PHYSICS
 // =====================================================================
-//   jump height   = JUMP_STRENGTH² / (2 × gravity)        = 125
-//   time in air   = 2 × JUMP_STRENGTH / gravity            = 50 frames
-//   jump distance = time in air × MOVE_SPEED               = 135
-const gravity = 0.4
-const JUMP_STRENGTH = 10
+//   jump height   = JUMP_STRENGTH² / (2 × gravity)        ≈ 90
+//   time in air   = 2 × JUMP_STRENGTH / gravity            ≈ 44 frames
+//   jump distance = time in air × MOVE_SPEED               ≈ 120
+// So a jump is about 3 units forward for every 2 up. From the ground you can reach the
+// first row of platforms (up to 80 high) but not the second; to get there you climb.
+const gravity = 0.365
+const JUMP_STRENGTH = 8.1
 const MOVE_SPEED = 2.7
 
 // =====================================================================
@@ -271,7 +275,8 @@ const GROUND_PX = P(GROUND_TOP)
 
 // The level, about 2.6× longer than before. Sections are noted in the comments.
 // Rules that keep every jump possible: pits at most 96 wide (wider ones get stepping
-// stones), and each climb at most ~80 higher than where you jump from.
+// stones), platforms reachable from the ground at most 80 high, and each climb from one
+// platform to the next at most 64 higher.
 const GROUND = [
     { x: 0,    width: 896 },   // 1. warm-up
     { x: 992,  width: 704 },   // 2. staircase            (after a 96 pit)
@@ -295,29 +300,29 @@ const PLATFORMS = [
     { x: 1776, height: 32,  width: 64 },   // stepping stone
     { x: 2032, height: 80,  width: 80 },
     { x: 2176, height: 144, width: 64 },
-    { x: 2688, height: 96,  width: 144 },
+    { x: 2688, height: 80,  width: 144 },
     { x: 2880, height: 64,  width: 96 },
-    { x: 3040, height: 144, width: 96 },
+    { x: 3040, height: 128, width: 96 },
     { x: 3424, height: 80,  width: 128 },
-    { x: 3616, height: 160, width: 112 },
-    { x: 3776, height: 96,  width: 96 },
+    { x: 3616, height: 144, width: 112 },
+    { x: 3776, height: 80,  width: 96 },
     { x: 3984, height: 32,  width: 64 },   // stepping stone
     { x: 4224, height: 64,  width: 80 },
     { x: 4368, height: 128, width: 80 },
     { x: 4512, height: 192, width: 96 },
-    { x: 4816, height: 96,  width: 160 },
+    { x: 4816, height: 80,  width: 160 },
     { x: 5216, height: 48,  width: 64 },   // stepping stones over the long pit
     { x: 5344, height: 32,  width: 48 },
     { x: 5568, height: 64,  width: 128 },
     { x: 5760, height: 128, width: 96 },
     { x: 5920, height: 64,  width: 64 },
     { x: 6272, height: 80,  width: 96 },
-    { x: 6432, height: 160, width: 80 },
-    { x: 6576, height: 96,  width: 112 },
-    { x: 6960, height: 96,  width: 128 },
+    { x: 6432, height: 144, width: 80 },
+    { x: 6576, height: 80,  width: 112 },
+    { x: 6960, height: 80,  width: 128 },
     { x: 7168, height: 64,  width: 96 },
-    { x: 7328, height: 144, width: 96 },
-    { x: 7712, height: 96,  width: 144 },
+    { x: 7328, height: 128, width: 96 },
+    { x: 7712, height: 80,  width: 144 },
     { x: 7936, height: 64,  width: 96 },
 ]
 
@@ -795,6 +800,22 @@ function drawTreeBody(cx, base, height, index) {
             }
             rect(cx - hw - 1, y, 1, 1, '#0b2417')              // dark outline, Terraria-style
             rect(cx + hw + 1, y, 1, 1, '#0b2417')
+            // Snow lying on the branches: a cap on the top of each tier and a layer along
+            // its upper slopes (white on the lit side, pale blue in the shade), a little
+            // thicker here and there so it looks heaped rather than painted on.
+            if (r < 2) {
+                rect(cx - hw, y, hw, 1, '#eef5fb')
+                rect(cx, y, hw + 1, 1, '#c9dbea')
+            } else if (r < rows - 2) {
+                const thick = 1 + (hash(index * 53 + y) < 0.55 ? 1 : 0) + (r < 4 ? 1 : 0)
+                rect(cx - hw, y, thick, 1, '#eef5fb')
+                rect(cx + hw - thick + 1, y, thick, 1, '#c9dbea')
+                if (hash(index * 71 + y) < 0.35) rect(cx - hw + thick, y, 1, 1, '#ffffff')   // sparkle on the edge
+            }
+            if (r > 3 && hash(index * 91 + y) < 0.18) {                                     // little patches inside
+                const sx = cx - hw + 2 + Math.floor(hash(index * 97 + y) * Math.max(1, hw * 2 - 4))
+                rect(sx, y, 2, 1, sx < cx ? '#eef5fb' : '#c9dbea')
+            }
             if (r === rows - 1) {
                 // Drooping branch tips, and rounded clumps of snow resting on them
                 rect(cx - hw - 1, y + 1, 2, 1, NEEDLES_LIT[2])
@@ -1441,7 +1462,13 @@ function drawChimneySanta(cx, chTop) {
         clipAboveChimney(chTop, () => {
             if (t < 280) {
                 const shown = t < 40 ? Math.round(t / 40 * 13) : t < 250 ? 13 : Math.round((280 - t) / 30 * 13)
-                drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, true)   // looking towards the elf
+                // The moment he spots the elf (frame 40): his head jerks up and settles back,
+                // and his hat pops up off his head and lands again a little later.
+                const jerk = t >= 40 && t < 58 ? [3, 3, 3, 2, 2, 2, 1, 1, 1][Math.floor((t - 40) / 2)] : 0
+                const hatLift = t >= 40 && t < 64 ? Math.round(Math.sin((t - 40) / 24 * Math.PI) * 5) : 0
+                const headY = chTop - shown - jerk
+                drawSprite(SANTA_FACE, SANTA_COLORS, cx - 8, headY + SANTA_HAT.length, true)   // looking towards the elf
+                drawSprite(SANTA_HAT, SANTA_COLORS, cx - 8, headY - hatLift, true)
             } else if (t >= 290) {
                 const shown = t < 315 ? Math.round((t - 290) / 25 * 16) : Math.round(16 * (1 - (t - 315) / (DIVE_END - 315)))
                 drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 10, chTop - shown)
