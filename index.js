@@ -5,8 +5,20 @@
 const canvas = document.querySelector('canvas')
 const c = canvas.getContext('2d')
 
-canvas.width = innerWidth
-canvas.height = innerHeight - document.getElementById("buttons").getBoundingClientRect().height;
+// The game is built in a fixed "virtual" height and scaled to fit the screen,
+// so everything lines up the same on desktop and mobile.
+const WORLD_HEIGHT = 600
+let scale = 1
+
+function resize() {
+    const buttonsHeight = document.getElementById("buttons").getBoundingClientRect().height
+    canvas.width = innerWidth
+    canvas.height = innerHeight - buttonsHeight
+    scale = canvas.height / WORLD_HEIGHT
+}
+
+resize()
+addEventListener('resize', resize)
 
 const gravity = 0.5
 
@@ -44,13 +56,13 @@ class Player {
         this.position.x += this.velocity.x
         this.position.y += this.velocity.y
 
-        if (this.position.y + this.height < canvas.height) {
+        if (this.position.y + this.height < WORLD_HEIGHT) {
             this.velocity.y += gravity
             this.canJump = false
         }
 
         else {
-            this.position.y = canvas.height - this.height
+            this.position.y = WORLD_HEIGHT - this.height
             this.velocity.y = 0
             this.canJump = true
 
@@ -79,8 +91,18 @@ class Platform{
     }
 }
 
+// Platforms are placed relative to the ground, evenly spaced.
+// Max jump height is 400, so anything up to ~350 above the ground is reachable.
+const PLATFORM_WIDTH = 200
+const PLATFORM_GAP = 200
+const PLATFORM_START_X = 400
+const PLATFORM_HEIGHTS = [120, 240] // distance above the ground
+
 const player = new Player()
-const platforms = [new Platform({x: 400, y: 1200}), new Platform({x: 800, y: 1100})]
+const platforms = PLATFORM_HEIGHTS.map((heightAboveGround, i) => new Platform({
+    x: PLATFORM_START_X + i * (PLATFORM_WIDTH + PLATFORM_GAP),
+    y: WORLD_HEIGHT - heightAboveGround
+}))
 
 const keys = {
     right: {
@@ -94,7 +116,9 @@ const keys = {
 function animate() {
     requestAnimationFrame(animate)
 
+    c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(0, 0, canvas.width, canvas.height)
+    c.setTransform(scale, 0, 0, scale, 0, 0)
 
     player.update()
     platforms.forEach(platform => {
