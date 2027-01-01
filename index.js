@@ -32,9 +32,10 @@ function layoutGame() {
     const e = controlsShown * controlsShown * (3 - 2 * controlsShown)   // smoothstep: eases in and out
     const buttonsHeight = Math.round(buttonBar.offsetHeight * e)
     buttonBar.style.translate = `0 ${(1 - e) * 105}%`
-    if (canvas.width !== innerWidth || canvas.height !== innerHeight - buttonsHeight) {
-        canvas.width = innerWidth
-        canvas.height = innerHeight - buttonsHeight
+    const viewW = document.documentElement.clientWidth, viewH = document.documentElement.clientHeight
+    if (canvas.width !== viewW || canvas.height !== viewH - buttonsHeight) {
+        canvas.width = viewW
+        canvas.height = viewH - buttonsHeight
     }
     scale = canvas.height / WORLD_HEIGHT
     buffer.width = Math.ceil(canvas.width / scale / PIXEL)
@@ -59,6 +60,9 @@ function resize() {
 
 resize()
 addEventListener('resize', resize)
+// Phones: the browser's toolbars slide in and out, which changes the visible height.
+// visualViewport reports that change (plain 'resize' doesn't always fire on iPhones).
+if (window.visualViewport) visualViewport.addEventListener('resize', resize)
 
 // Runs some drawing code on a different canvas: all helpers (rect, drawSprite, drawPresent...)
 // use `ctx`, so we point it somewhere else for a moment. Used for cached trees and menu art.
@@ -2093,8 +2097,13 @@ let windGain = null, musicGain = null
 let muted = false
 
 function initAudio() {
+    // iPhones: treat the game's sound like media playback, so it isn't muted by the
+    // ringer / silent switch (Safari 17+; older browsers just skip this line).
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback' } catch (e) {}
     if (audio) {
-        if (audio.state === 'suspended') audio.resume()
+        // 'suspended' (not unlocked yet) or 'interrupted' (iPhone paused it: a call, the
+        // app in the background...): ask to resume. Only works inside a tap or key press.
+        if (audio.state !== 'running') audio.resume().catch(() => {})
         return
     }
     try {
@@ -2762,7 +2771,9 @@ function finishGame() {
 document.getElementById('start-button').addEventListener('click', startGame)
 // Browsers don't allow a page to make sound until the player touches or presses something.
 // So the menu music starts on the very first tap, click or key press anywhere.
-;['pointerdown', 'keydown'].forEach(type => addEventListener(type, () => initAudio(), { once: true }))
+;['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(type => addEventListener(type, () => initAudio()))
+// Coming back to the tab: the browser may have paused the sound, so try to wake it up again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && audio) audio.resume().catch(() => {}) })
 document.getElementById('again-button').addEventListener('click', playAgain)
 
 // Play again: a brand new random map, then start. (Falling into a pit calls startGame()
