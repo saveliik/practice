@@ -1003,8 +1003,8 @@ function drawPits() {
         if (x0 + w < 0 || x0 > buffer.width) return
         const seed = P(pit.x)
         // Darkness inside the pit, getting deeper further down, so it reads as a hole
-        rect(x0, GROUND_PX + 2, w, buffer.height - GROUND_PX - 2, 'rgba(30, 12, 24, 0.4)')
-        rect(x0, GROUND_PX + 8, w, buffer.height - GROUND_PX - 8, 'rgba(30, 12, 24, 0.35)')
+        rect(x0, GROUND_PX + 2, w, buffer.height - GROUND_PX - 2, 'rgba(30, 12, 24, 0.22)')
+        rect(x0, GROUND_PX + 8, w, buffer.height - GROUND_PX - 8, 'rgba(30, 12, 24, 0.28)')
         const kindOf = r => r < 0.35 ? 'broken' : r < 0.65 ? 'slant' : r < 0.87 ? 'point' : 'hook'
         const bottom = buffer.height + CANDY_DROP       // canes start below the screen edge, so they sit lower
         for (let i = 0; i < w; i += 3) {                           // back row: shorter, darker, many
@@ -1401,19 +1401,21 @@ function roofY(g, px) {
 //   4. he dives in head first: his legs stick out upside down and kick while he
 //      wriggles down the chimney (100–230)
 // Anything below the chimney's top is clipped away, so he really goes inside it.
-const SANTA_LEGS = [                      // upside down: boots at the top, belt at the bottom
-    ['...KK......KK', '..KKKK....KKKK', '..KKKK....KKKK', '...KK......KK', '...WW......WW', '...RR......RR',
-     '...RR......RR', '....RR....RR', '....RR....RR', '.....RR..RR', '.....RRRRRR', '....RRRRRRRR',
-     '...KKKKYYKKKK', '...RRRRRRRRRR', '..RRRRRRRRRRRR'],
-    ['..KK.........KK', '.KKKK......KKKK', '.KKKK......KKKK', '..KK.......KK', '..WW.......WW', '...RR.....RR',
-     '...RR.....RR', '....RR...RR', '....RR...RR', '.....RR.RR', '.....RRRRRR', '....RRRRRRRR',
-     '...KKKKYYKKKK', '...RRRRRRRRRR', '..RRRRRRRRRRRR'],
-].map(f => f.map(row => row.padEnd(16, '.')))
-const SANTA_LEGS_COLORS = { K: '#1b1b1b', W: '#f4f4f4', R: '#d42a2a', Y: '#ffd23f' }
+const SANTA_LEGS = [                      // upside down: boots at the top, his big round bottom below
+    ['...KKK........KKK', '..KKKKK......KKKKK', '..KKKKK......KKKKK', '...KKK........KKK', '...WWWW......WWWW',
+     '...RRRr......RRRr', '...RRRr......RRRr', '....RRRr....RRRr', '....RRRRr..RRRRr', '...RRRRRRRRRRRRRr',
+     '..RRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', 'KKKKKKKKYYYYKKKKKKKK', 'RRRRRRRRRRRRRRRRRRRr',
+     'RRRRRRRRRRRRRRRRRRRr'],
+    ['..KKK..........KKK', '.KKKKK........KKKKK', '.KKKKK........KKKKK', '..KKK..........KKK', '..WWWW........WWWW',
+     '...RRRr......RRRr', '...RRRr......RRRr', '....RRRr....RRRr', '....RRRRr..RRRRr', '...RRRRRRRRRRRRRr',
+     '..RRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', '.RRRRRRRRRRRRRRRRRr', 'KKKKKKKKYYYYKKKKKKKK', 'RRRRRRRRRRRRRRRRRRRr',
+     'RRRRRRRRRRRRRRRRRRRr'],
+].map(f => f.map(row => row.padEnd(20, '.')))
+const SANTA_LEGS_COLORS = { K: '#1b1b1b', W: '#f4f4f4', R: '#d42a2a', r: '#9c1c1c', Y: '#ffd23f' }
 
 const santaScene = { t: -1, peekT: -1, nextPeek: 0 }   // t = -1: waiting for the elf; reset by startGame()
 const SANTA_TRIGGER = 380               // world units: how close the elf must get to the cabin
-const DIVE_END = 470                    // frame of the scene when he's all the way down
+const DIVE_END = 560                    // frame of the scene when he's all the way down
 
 // Draws only above the chimney's opening (everything below is clipped away)
 function clipAboveChimney(chTop, draw) {
@@ -1434,26 +1436,26 @@ function drawChimneySanta(cx, chTop) {
     const t = santaScene.t++
 
     if (t < DIVE_END) {
-        // The scene (about 8 seconds):
-        //   0–40 head rises · 40–160 the "!" · 160–190 ducks · 200–470 dives in, legs kicking
+        // The scene (about 9 seconds):
+        //   0–40 head rises · 40–250 the "!" · 250–280 ducks · 290–560 dives in, legs kicking
         clipAboveChimney(chTop, () => {
-            if (t < 190) {
-                const shown = t < 40 ? Math.round(t / 40 * 13) : t < 160 ? 13 : Math.round((190 - t) / 30 * 13)
+            if (t < 280) {
+                const shown = t < 40 ? Math.round(t / 40 * 13) : t < 250 ? 13 : Math.round((280 - t) / 30 * 13)
                 drawSprite(SANTA_HEAD, SANTA_COLORS, cx - 8, chTop - shown, true)   // looking towards the elf
-            } else if (t >= 200) {
-                const shown = t < 225 ? Math.round((t - 200) / 25 * 15) : Math.round(15 * (1 - (t - 225) / (DIVE_END - 225)))
-                drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 8, chTop - shown)
+            } else if (t >= 290) {
+                const shown = t < 315 ? Math.round((t - 290) / 25 * 16) : Math.round(16 * (1 - (t - 315) / (DIVE_END - 315)))
+                drawSprite(SANTA_LEGS[Math.floor(t / 10) % 2], SANTA_LEGS_COLORS, cx - 10, chTop - shown)
             }
         })
-        if (t >= 40 && t < 160) {                 // the "!" pops up with a little bounce
+        if (t >= 40 && t < 250) {                 // a black "!" with a white outline, popping up with a bounce
             const pop = t < 48 ? 48 - t : 0
-            const ey = chTop - 13 - 14 + pop
-            rect(cx - 3, ey - 1, 7, 13, '#1b1b1b')
-            rect(cx - 2, ey, 5, 11, '#ffffff')
-            rect(cx - 1, ey + 1, 3, 6, '#d42a2a')
-            rect(cx - 1, ey + 8, 3, 2, '#d42a2a')
+            const ey = chTop - 13 - 15 + pop
+            rect(cx - 2, ey - 1, 5, 10, '#ffffff')    // outline around the bar
+            rect(cx - 2, ey + 10, 5, 5, '#ffffff')    // outline around the dot
+            rect(cx - 1, ey, 3, 8, '#1b1b1b')         // bar
+            rect(cx - 1, ey + 11, 3, 3, '#1b1b1b')    // dot
         }
-        if (t >= 225 && t % 14 === 0) {           // puffs of soot and snow as he wriggles in
+        if (t >= 315 && t % 14 === 0) {           // puffs of soot and snow as he wriggles in
             effects.push({ x: P(CABIN.x) + (cx - P(CABIN.x - scrollOffset)) + (Math.random() * 10 - 5), y: chTop - 2,
                 vx: Math.random() - 0.5, vy: -0.6, life: 30, gravity: 0.02, size: 2, color: Math.random() < 0.5 ? '#55515a' : '#f4f8fc' })
         }
