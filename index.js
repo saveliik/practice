@@ -2906,23 +2906,11 @@ function animate() {
 }
 
 // Movement, physics and collisions for one frame.
-// The camera. Instead of only scrolling when the elf hits an edge, it always glides towards
-// a target: the elf about a third of the way in from the side he's walking AWAY from, so
-// there's the same big view ahead of him whether he walks right or left. When he turns
-// around, the camera pans smoothly to the other side (it moves 8% of the way each frame).
-// The elf's world position stays the same; only what's on screen shifts.
-function updateCamera() {
-    const viewWidth = buffer.width * PIXEL
-    const maxScroll = Math.max(0, LEVEL_END - viewWidth)
-    const worldX = player.position.x + scrollOffset
-    const rightLead = Math.min(400, viewWidth * 0.5)          // walking right: elf this far from the left edge
-    const lead = player.facingLeft ? viewWidth - rightLead - player.width : rightLead
-    const target = Math.max(0, Math.min(maxScroll, worldX - lead))
-    scrollOffset += (target - scrollOffset) * 0.08
-    player.position.x = worldX - scrollOffset
-}
-
 function updatePlayer() {
+    const viewWidth = buffer.width * PIXEL
+    const rightEdge = Math.min(400, viewWidth * 0.5)
+    const leftEdge = Math.min(100, viewWidth * 0.2)
+    const maxScroll = Math.max(0, LEVEL_END - viewWidth)
 
     player.velocity.x = 0
     player.walking = false
@@ -2951,16 +2939,23 @@ function updatePlayer() {
     else if (keys.right.pressed && !keys.left.pressed) {
         player.facingLeft = false
         player.walking = true
-        player.velocity.x = MOVE_SPEED
+        if (player.position.x < rightEdge || scrollOffset >= maxScroll) {
+            player.velocity.x = MOVE_SPEED
+        } else {
+            scrollOffset = Math.min(maxScroll, scrollOffset + MOVE_SPEED)
+        }
     }
     else if (keys.left.pressed && !keys.right.pressed) {
         player.facingLeft = true
         player.walking = true
-        player.velocity.x = -MOVE_SPEED
+        if (player.position.x > leftEdge || scrollOffset <= 0) {
+            player.velocity.x = -MOVE_SPEED
+        } else {
+            scrollOffset = Math.max(0, scrollOffset - MOVE_SPEED)
+        }
     }
 
     player.update()
-    updateCamera()
 
     // Keep the player inside the map
     const minX = -scrollOffset
